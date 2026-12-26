@@ -1,0 +1,45 @@
+Third-party package names, license expressions and copyright metadata from NuGet packages.
+
+Avalonia/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.Angle.Windows.Natives/2.1.25547.20250602 | LICENSE | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.BuildServices/0.0.31 | MIT | Copyright 2023-2024 © The AvaloniaUI Project
+Avalonia.Desktop/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.Fonts.Inter/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.FreeDesktop/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.Native/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.Remote.Protocol/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.Skia/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.Themes.Fluent/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.Win32/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+Avalonia.X11/11.3.6 | MIT | Copyright 2013-2025 © The AvaloniaUI Project
+HarfBuzzSharp/8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved.
+HarfBuzzSharp.NativeAssets.Linux/8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved.
+HarfBuzzSharp.NativeAssets.macOS/8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved.
+HarfBuzzSharp.NativeAssets.WebAssembly/8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved.
+HarfBuzzSharp.NativeAssets.Win32/8.3.1.1 | MIT | © Microsoft Corporation. All rights reserved.
+MicroCom.Runtime/0.11.0 | MIT | Copyright 2021 © Nikita Tsukanov
+Microsoft.Data.Sqlite/8.0.12 | MIT | © Microsoft Corporation. All rights reserved.
+Microsoft.Data.Sqlite.Core/8.0.12 | MIT | © Microsoft Corporation. All rights reserved.
+Microsoft.Extensions.DependencyInjection/6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+Microsoft.Extensions.DependencyInjection.Abstractions/6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+Microsoft.Extensions.Logging/6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+Microsoft.Extensions.Logging.Abstractions/6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+Microsoft.Extensions.Options/6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+Microsoft.Extensions.Primitives/6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+PDFsharp/6.1.1 | MIT | © 2024 empira
+SkiaSharp/2.88.9 | MIT | © Microsoft Corporation. All rights reserved.
+SkiaSharp.NativeAssets.Linux/2.88.9 | MIT | © Microsoft Corporation. All rights reserved.
+SkiaSharp.NativeAssets.macOS/2.88.9 | MIT | © Microsoft Corporation. All rights reserved.
+SkiaSharp.NativeAssets.WebAssembly/2.88.9 | MIT | © Microsoft Corporation. All rights reserved.
+SkiaSharp.NativeAssets.Win32/2.88.9 | MIT | © Microsoft Corporation. All rights reserved.
+SQLitePCLRaw.bundle_e_sqlite3/2.1.6 | Apache-2.0 | Copyright 2014-2023 SourceGear, LLC
+SQLitePCLRaw.core/2.1.6 | Apache-2.0 | Copyright 2014-2023 SourceGear, LLC
+SQLitePCLRaw.lib.e_sqlite3/2.1.6 | Apache-2.0 | Copyright 2014-2023 SourceGear, LLC
+SQLitePCLRaw.provider.e_sqlite3/2.1.6 | Apache-2.0 | Copyright 2014-2023 SourceGear, LLC
+System.Diagnostics.DiagnosticSource/6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+System.IO.Pipelines/8.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+System.Memory/4.5.3 | https://github.com/dotnet/corefx/blob/master/LICENSE.TXT | © Microsoft Corporation. All rights reserved.
+System.Runtime.CompilerServices.Unsafe/6.0.0 | MIT | © Microsoft Corporation. All rights reserved.
+Tmds.DBus.Protocol/0.21.2 | MIT | Tom Deseyn
+
+The Windows bundle also includes the MIT-licensed .NET 8 runtime. Tesseract is not bundled.

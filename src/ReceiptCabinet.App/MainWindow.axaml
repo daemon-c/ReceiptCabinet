@@ -1,0 +1,237 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="ReceiptCabinet.App.MainWindow"
+        Title="Receipt Cabinet" Width="1200" Height="800" MinWidth="900" MinHeight="650" WindowStartupLocation="CenterScreen">
+  <Grid ColumnDefinitions="218,*">
+    <Border Background="#173D35" Padding="18,26,18,20">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Spacing="6" Margin="6,0,0,24">
+          <Border Background="#D6F4E6" CornerRadius="10" Width="42" Height="42" HorizontalAlignment="Left">
+            <Path Data="M7,8 L15,8 L18,11 L31,11 L31,29 L7,29 Z M11,17 L27,17 M11,22 L25,22" Stroke="#207C65" StrokeThickness="2.2" Width="35" Height="35" Stretch="Uniform"/>
+          </Border>
+          <TextBlock Text="Receipt Cabinet" Foreground="White" FontSize="19" FontWeight="SemiBold"/>
+          <TextBlock Text="Your documents, organized." Foreground="#ADCCC0" FontSize="12"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Spacing="8">
+          <Button Name="NavScan" Classes="nav active" Content="Scan &amp; import" Click="NavigateScan"/>
+          <Button Name="NavLibrary" Classes="nav" Content="All documents" Click="NavigateLibrary"/>
+          <Button Name="NavReview" Classes="nav" Content="Needs review" Click="NavigateReview"/>
+          <Button Name="NavSettings" Classes="nav" Content="Settings" Click="NavigateSettings"/>
+          <Button Name="NavHelp" Classes="nav" Content="Help &amp; updates" Click="NavigateHelp"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Spacing="5" Margin="6,0,0,0">
+          <TextBlock Text="●  Local storage" Foreground="#B5E5D4" FontWeight="SemiBold" FontSize="13"/>
+          <TextBlock Text="Documents never leave this computer." Foreground="#ADCCC0" FontSize="12" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="28,24,28,16">
+      <ScrollViewer Name="ScanView">
+        <StackPanel Spacing="16">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="heading" Text="Scan &amp; import"/>
+            <TextBlock Classes="muted" Text="Digitize receipts and documents, then confirm how they should be filed."/>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,16,*,16,*">
+            <Border Classes="card"><StackPanel Spacing="5"><TextBlock Classes="field" Text="DOCUMENTS FILED"/><TextBlock Name="FiledCount" Text="0" FontSize="30" FontWeight="SemiBold"/></StackPanel></Border>
+            <Border Grid.Column="2" Classes="card"><StackPanel Spacing="5"><TextBlock Classes="field" Text="NEEDS REVIEW"/><TextBlock Name="ReviewCount" Text="0" FontSize="30" Foreground="#A36B25" FontWeight="SemiBold"/></StackPanel></Border>
+            <Border Grid.Column="4" Classes="card"><StackPanel Spacing="5"><TextBlock Classes="field" Text="STORAGE"/><TextBlock Text="Local" FontSize="30" FontWeight="SemiBold"/><TextBlock Text="PDF files" Classes="muted" FontSize="12"/></StackPanel></Border>
+          </Grid>
+          <Border Classes="card" Name="IntakeCard">
+            <StackPanel Spacing="14">
+              <TextBlock Classes="section" Text="New batch"/>
+              <TextBlock Classes="muted" Text="Load documents in order. A blank sheet between documents improves separation."/>
+              <Grid ColumnDefinitions="*,20,*">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Scanner" FontWeight="SemiBold"/>
+                  <ComboBox Name="ScannerList" PlaceholderText="Choose an available scanner" HorizontalAlignment="Stretch"/>
+                  <Grid ColumnDefinitions="*,8,*">
+                    <ComboBox Name="ScanMode" SelectedIndex="0" HorizontalAlignment="Stretch"><ComboBoxItem Content="Flatbed"/><ComboBoxItem Content="Feeder"/><ComboBoxItem Content="Duplex"/></ComboBox>
+                    <ComboBox Grid.Column="2" Name="ScanDpi" SelectedIndex="0" HorizontalAlignment="Stretch"><ComboBoxItem Content="300 dpi"/><ComboBoxItem Content="200 dpi"/></ComboBox>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,8,Auto">
+                    <Button Name="ScanButton" Classes="primary" Content="Start scanning" HorizontalAlignment="Stretch" Click="StartScanning"/>
+                    <Button Grid.Column="2" Name="RefreshScanners" Content="Refresh" Click="RefreshScannerList"/>
+                  </Grid>
+                  <TextBlock Name="ScannerNote" Classes="muted" FontSize="12" Text="Windows WIA scanner drivers are required."/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="8">
+                  <TextBlock Text="Import existing scans" FontWeight="SemiBold"/>
+                  <Border Background="#F0F7F3" CornerRadius="8" Padding="14">
+                    <TextBlock Text="Choose ordered images or a folder of scans. PNG, JPEG, BMP and WebP." Classes="muted"/>
+                  </Border>
+                  <Button Classes="primary" Content="Choose images…" HorizontalAlignment="Stretch" Click="ChooseImages"/>
+                  <Button Content="Choose folder…" HorizontalAlignment="Stretch" Click="ChooseFolder"/>
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Border Classes="card" Name="BatchCard" IsVisible="False">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="4"><TextBlock Classes="section" Text="Confirm document groups"/><TextBlock Name="BatchSummary" Classes="muted"/></StackPanel>
+                <Button Grid.Column="1" Content="Discard batch" Click="DiscardBatch"/>
+              </Grid>
+              <Grid ColumnDefinitions="250,16,*">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="field" Text="PROPOSED DOCUMENTS"/>
+                  <ListBox Name="DraftList" Height="200" SelectionChanged="DraftSelected"/>
+                  <Button Content="Merge with next document" Click="MergeDraft"/>
+                  <TextBlock Classes="field" Text="PAGES IN SELECTED DOCUMENT"/>
+                  <ListBox Name="DraftPages" Height="104"/>
+                  <Button Content="Split before selected page" Click="SplitDraft"/>
+                  <Button Content="Open selected source scan" Click="OpenSourceScan"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="8">
+                  <TextBlock Name="DraftReason" Classes="muted" TextWrapping="Wrap"/>
+                  <TextBlock Classes="field" Text="SENDER / BUSINESS"/>
+                  <TextBox Name="DraftVendor" Watermark="Unknown sender"/>
+                  <TextBlock Classes="field" Text="CATEGORY"/>
+                  <ComboBox Name="DraftCategory" HorizontalAlignment="Stretch"/>
+                  <Grid ColumnDefinitions="*,12,*">
+                    <StackPanel Spacing="4"><TextBlock Classes="field" Text="DOCUMENT DATE"/><TextBox Name="DraftDate" Watermark="YYYY-MM-DD"/></StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4"><TextBlock Classes="field" Text="AMOUNT (USD)"/><TextBox Name="DraftAmount" Watermark="Optional"/></StackPanel>
+                  </Grid>
+                  <CheckBox Name="DraftReview" Content="Send to Needs review"/>
+                  <Button Content="Save changes to this document" Click="SaveDraft"/>
+                  <TextBlock Classes="field" Text="RECOGNIZED TEXT"/>
+                  <TextBox Name="DraftText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="178"/>
+                </StackPanel>
+              </Grid>
+              <Button Name="FileBatchButton" Classes="primary" Content="File all documents" HorizontalAlignment="Right" Click="FileBatch"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="section" Text="Recently filed"/>
+              <ItemsControl Name="RecentList">
+                <ItemsControl.ItemTemplate><DataTemplate><Border BorderBrush="#EDF1EF" BorderThickness="0,0,0,1" Padding="0,9"><StackPanel Spacing="3"><TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/><TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Name="EmptyRecent" Text="No documents have been filed yet." Classes="muted"/>
+              <Button Content="View all documents" HorizontalAlignment="Left" Click="NavigateLibrary"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid Name="LibraryView" IsVisible="False" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+        <StackPanel Spacing="4"><TextBlock Classes="heading" Name="LibraryHeading" Text="All documents"/><TextBlock Name="LibraryDescription" Classes="muted" Text="Search by sender, category, date, amount or recognized text."/></StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBox Name="SearchBox" Watermark="Search your documents…" TextChanged="SearchChanged"/>
+          <Button Grid.Column="1" Content="Open archive folder" Click="OpenArchive"/>
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="*,12,*">
+          <Border Classes="card" Padding="12">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <TextBlock Name="LibraryCount" Classes="field" Text="0 DOCUMENTS"/>
+              <ListBox Grid.Row="1" Name="DocumentList" SelectionChanged="DocumentSelected">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel Spacing="4" Margin="3,5"><TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Summary}" FontSize="12" Classes="muted"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card">
+            <ScrollViewer>
+              <StackPanel Spacing="10">
+                <TextBlock Name="SelectedDocumentTitle" Classes="section" Text="Select a document" TextWrapping="Wrap"/>
+                <TextBlock Name="DocumentReason" Classes="muted"/>
+                <StackPanel Name="DocEditor" IsEnabled="False" Spacing="8">
+                  <TextBlock Classes="field" Text="SENDER / BUSINESS"/><TextBox Name="DocVendor"/>
+                  <TextBlock Classes="field" Text="CATEGORY"/><ComboBox Name="DocCategory" HorizontalAlignment="Stretch"/>
+                  <TextBlock Classes="field" Text="DATE"/><TextBox Name="DocDate" Watermark="YYYY-MM-DD"/>
+                  <TextBlock Classes="field" Text="AMOUNT (USD)"/><TextBox Name="DocAmount"/>
+                  <Button Classes="primary" Content="Save &amp; mark reviewed" Click="ApproveDocument"/>
+                  <Button Content="Open PDF" Click="OpenDocument"/>
+                  <Button Content="Open original scans folder" Click="OpenOriginals"/>
+                  <TextBlock Classes="field" Text="RECOGNIZED TEXT"/>
+                  <TextBox Name="DocText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="210"/>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+      </Grid>
+      <ScrollViewer Name="SettingsView" IsVisible="False">
+        <StackPanel Spacing="16">
+          <StackPanel Spacing="4"><TextBlock Classes="heading" Text="Settings"/><TextBlock Classes="muted" Text="Choose where documents are stored and configure local OCR."/></StackPanel>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="section" Text="Archive location"/>
+              <TextBlock Classes="muted" Text="The folder contains searchable PDFs, original scans and the SQLite index. Back up the entire folder."/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBox Name="RootBox"/><Button Grid.Column="1" Content="Browse…" Click="BrowseRoot"/></Grid>
+              <TextBlock Classes="muted" Text="Changing the folder opens a different archive; existing documents are not moved."/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="section" Text="Text recognition (OCR)"/>
+              <TextBlock Classes="muted" Text="Install Tesseract OCR once on this computer. Leave the path blank to find a standard installation or use PATH."/>
+              <TextBlock Classes="field" Text="TESSERACT EXECUTABLE"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBox Name="OcrBox" Watermark="Auto-detect"/><Button Grid.Column="1" Content="Browse…" Click="BrowseOcr"/></Grid>
+              <TextBlock Classes="field" Text="OCR LANGUAGE"/>
+              <TextBox Name="LanguageBox" Watermark="eng"/>
+              <Button Content="Check OCR installation" HorizontalAlignment="Left" Click="CheckOcr"/>
+              <TextBlock Name="OcrResult" Classes="muted"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="section" Text="Updates &amp; support"/>
+              <TextBlock Classes="muted" Text="Configure a public GitHub repository you trust. Updates are downloaded only after you choose to install them."/>
+              <TextBlock Classes="field" Text="GITHUB RELEASE REPOSITORY"/>
+              <TextBox Name="RepoBox" Watermark="owner/repository"/>
+              <CheckBox Name="AutoUpdateBox" Content="Check for updates when the app starts (requests GitHub only)"/>
+              <TextBlock Classes="field" Text="SUPPORT EMAIL"/>
+              <TextBox Name="SupportEmailBox" Watermark="support@example.com"/>
+              <TextBlock Classes="muted" Text="Bug reports are reviewed by the user and opened as an email draft; nothing is sent automatically."/>
+            </StackPanel>
+          </Border>
+          <Button Classes="primary" Content="Save settings" HorizontalAlignment="Left" Click="SaveSettings"/>
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer Name="HelpView" IsVisible="False">
+        <StackPanel Spacing="16">
+          <StackPanel Spacing="4"><TextBlock Classes="heading" Text="Help &amp; updates"/><TextBlock Classes="muted" Text="Keep Receipt Cabinet current and get help when something goes wrong."/></StackPanel>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="5">
+                  <TextBlock Classes="section" Text="Application updates"/>
+                  <TextBlock Name="VersionLabel" Classes="muted"/>
+                </StackPanel>
+                <Button Grid.Column="1" Name="CheckUpdatesButton" Content="Check for updates" Click="CheckUpdates"/>
+              </Grid>
+              <TextBlock Name="UpdateRepoLabel" Classes="muted"/>
+              <TextBlock Name="UpdateResult" Text="No update check yet." TextWrapping="Wrap" FontWeight="SemiBold"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Name="InstallUpdateButton" Classes="primary" IsVisible="False" Content="Install &amp; restart" Click="InstallUpdate"/>
+                <Button Name="ReleasePageButton" IsVisible="False" Content="Open release page" Click="OpenRelease"/>
+              </StackPanel>
+              <TextBlock Name="UpdateNote" Classes="muted" Text="New versions are installed alongside the current one. Your files and settings stay where they are. Only install updates from a repository you trust."/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="section" Text="Report a problem"/>
+              <TextBlock Name="SupportAddressLabel" Classes="muted"/>
+              <TextBlock Text="Describe the problem and what you were doing. Please do not include private receipt details." Classes="muted"/>
+              <TextBox Name="BugDescription" Height="112" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="1500" Watermark="What happened? What did you expect? What steps reproduce it?"/>
+              <CheckBox Name="IncludeDiagnostics" Content="Include optional technical details (no receipts, paths or OCR text)" IsChecked="False"/>
+              <Button Name="PreviewReportButton" Content="Preview report" HorizontalAlignment="Left" Click="PreviewReport"/>
+              <TextBox Name="BugPreview" IsReadOnly="False" AcceptsReturn="True" TextWrapping="Wrap" Height="174" Watermark="Generate a preview, then review or edit it before sending."/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Name="EmailReportButton" Classes="primary" Content="Open email draft" Click="EmailReport"/>
+                <Button Name="CopyReportButton" Content="Copy report" Click="CopyReport"/>
+                <Button Content="Clear saved diagnostics" Click="ClearDiagnostics"/>
+              </StackPanel>
+              <TextBlock Classes="muted" Text="No email is sent by the app. Your default email client opens a draft. If no email client is configured, copy the report into your preferred webmail."/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <Border Grid.Row="1" Margin="0,12,0,0" Background="#E8F1ED" CornerRadius="8" Padding="12,9">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+          <StackPanel Spacing="4"><TextBlock Name="StatusText" Text="Ready" TextWrapping="Wrap" Foreground="#345B50"/><ProgressBar Name="Progress" IsIndeterminate="True" IsVisible="False" Height="4"/></StackPanel>
+          <Button Grid.Column="1" Name="ReportProblemButton" Content="Report problem…" IsVisible="False" Click="ReportProblem"/>
+          <Button Grid.Column="2" Name="CancelButton" Content="Cancel" IsVisible="False" Click="CancelOperation"/>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,27 @@
+Receipt Cabinet v0.2.0 — Windows x64 development preview
+
+1. Extract the entire ZIP; do not run from inside the compressed folder.
+2. Install Tesseract OCR 5.x with English language data.
+3. Open app\ReceiptCabinet.exe.
+4. In Settings, choose the archive folder on the desired drive and click
+   Check OCR installation. Set the tesseract.exe path if needed, then save.
+5. For a test, import images using the Choose folder or Choose images button.
+6. Review proposed groups, correct details, then File all documents.
+
+Direct scanner support uses installed Windows WIA drivers. It must be tested
+with the actual scanner. If it does not show up, use the scanner's normal
+software to scan to JPEG or PNG and import those files.
+
+The app is an unsigned preview; only run it if you trust its developer.
+No .NET installation is required. Tesseract and the scanner driver are separate.
+Extracted originals are retained under Source Scans.
+Back up the entire archive folder with the app closed.
+
+UPDATES AND REPORTING ISSUES
+Open Settings and configure the GitHub release repository and support email.
+Save settings. Help & updates checks for a new version and can install a
+verified Windows ZIP when available. The first v0.2.0 installation is manual.
+The update creates a Start menu shortcut and retains the prior version.
+To report a problem, type a description, preview the report and use Open
+email draft (or Copy report for webmail). Technical details are optional.
+No files or OCR text are automatically sent.

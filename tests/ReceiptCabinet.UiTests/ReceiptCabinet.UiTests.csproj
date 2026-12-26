@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ReceiptCabinet.App/ReceiptCabinet.App.csproj"/>
+    <PackageReference Include="Avalonia.Headless" Version="11.3.6"/>
+  </ItemGroup>
+</Project>
