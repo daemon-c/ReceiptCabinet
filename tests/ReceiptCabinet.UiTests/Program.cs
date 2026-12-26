@@ -59,4 +59,5 @@ if (args.Length > 0)
     Console.WriteLine(frame is null?"No frame captured":"Rendered UI frame.");
 }
 win.Close();
-Directory.Delete(temporaryArchive,true);
+Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+Directory.Delete(temporaryArchive, true);
