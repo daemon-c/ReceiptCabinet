@@ -35,24 +35,17 @@ This is an unsigned development build (not a signed MSI installer). Windows may
 show an unknown-publisher / SmartScreen message. Only run a copy you obtained
 from and trust your developer. Do not disable system-wide security settings.
 
-## Build and run from your Mac
+## Build and run from a Windows developer machine
 
-Install the .NET 8 SDK (Apple Silicon or Intel, as applicable) and Tesseract:
-```bash
-brew install tesseract
+Install the .NET 10 SDK and Tesseract OCR for Windows, then run:
+```powershell
 dotnet restore
 dotnet run --project src/ReceiptCabinet.App
 ```
-Use Visual Studio Code, Rider, or your preferred .NET editor. Direct WIA hardware
-access is disabled on macOS; folder/image intake lets you exercise the same OCR,
-grouping, metadata, PDF and SQLite functionality. Build the Windows bundle from
-your Mac:
-```bash
-dotnet publish src/ReceiptCabinet.App -c Release -r win-x64 --self-contained true -o artifacts/windows-x64/app
-```
-Copy the whole published directory, not just the executable. Do not use trimming
-or single-file publishing without testing Avalonia and SQLite. For ARM64 Windows,
-produce and validate a separate win-arm64 build.
+Use Visual Studio Code, Visual Studio, Rider, or your preferred .NET editor.
+The supported release target is Windows x64. Copy the whole published directory,
+not just the executable. Do not use trimming or single-file publishing without
+testing Avalonia and SQLite.
 
 ## Folder layout
 
@@ -115,15 +108,15 @@ dependent on scan quality; verify amounts and dates before relying on them.
 ## Tests
 
 From the project root, with Tesseract installed:
-```bash
-dotnet run --project tests/ReceiptCabinet.Tests -- tests/fixtures
-dotnet run --project tests/ReceiptCabinet.UiTests
+```powershell
+./scripts/regression-windows.ps1
 ```
 The OCR test verifies blank-page separation, metadata, numbered multi-page
 documents, original preservation, PDF merging, index search and review
-approval. It creates a temporary archive and removes it afterwards.
+approval. The same Windows regression script also builds the solution and runs
+the headless UI navigation smoke test before packaging.
 
-## GitHub updates and bug reporting (v0.2.0)
+## GitHub updates and bug reporting (v0.3.0)
 
 ### Set up the developer's GitHub repository
 
@@ -144,9 +137,9 @@ git remote add origin git@github.com:daemon-c/ReceiptCabinet.git
 git push -u origin main
 ```
 
-The included `.github/workflows/regression.yml` runs regression tests on Linux
-and Windows for pushes and pull requests. The Linux job runs actual Tesseract on
-synthetic images; Windows checks the deterministic logic and headless interface.
+The included `.github/workflows/regression.yml` runs the Windows .NET 10
+regression suite on pushes and pull requests. It runs actual Tesseract on the
+synthetic images, archive/update/privacy checks and the headless interface.
 No physical scanner is used by CI. Use GitHub branch protection if available to
 require the regression job before merging.
 

@@ -12,8 +12,8 @@
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="8">
           <Button Name="NavScan" Classes="nav active" Content="Scan &amp; import" Click="NavigateScan"/>
-          <Button Name="NavLibrary" Classes="nav" Content="All documents" Click="NavigateLibrary"/>
-          <Button Name="NavReview" Classes="nav" Content="Needs review" Click="NavigateReview"/>
+          <Button Name="NavLibrary" Classes="nav" Content="Documents" Click="NavigateLibrary"/>
+          <Button Name="NavSearch" Classes="nav" Content="Search" Click="NavigateSearch"/>
           <Button Name="NavSettings" Classes="nav" Content="Settings" Click="NavigateSettings"/>
           <Button Name="NavHelp" Classes="nav" Content="Help &amp; updates" Click="NavigateHelp"/>
         </StackPanel>
@@ -85,7 +85,7 @@
                   <TextBlock Classes="field" Text="SENDER / BUSINESS"/>
                   <TextBox Name="DraftVendor" Watermark="Unknown sender"/>
                   <TextBlock Classes="field" Text="CATEGORY"/>
-                  <ComboBox Name="DraftCategory" HorizontalAlignment="Stretch"/>
+                  <ComboBox Name="DraftCategory" HorizontalAlignment="Stretch" SelectionChanged="CategoryChanged"/>
                   <Grid ColumnDefinitions="*,12,*">
                     <StackPanel Spacing="4"><TextBlock Classes="field" Text="DOCUMENT DATE"/><TextBox Name="DraftDate" Watermark="YYYY-MM-DD"/></StackPanel>
                     <StackPanel Grid.Column="2" Spacing="4"><TextBlock Classes="field" Text="AMOUNT (USD)"/><TextBox Name="DraftAmount" Watermark="Optional"/></StackPanel>
@@ -112,31 +112,46 @@
         </StackPanel>
       </ScrollViewer>
       <Grid Name="LibraryView" IsVisible="False" RowDefinitions="Auto,Auto,*" RowSpacing="14">
-        <StackPanel Spacing="4"><TextBlock Classes="heading" Name="LibraryHeading" Text="All documents"/><TextBlock Name="LibraryDescription" Classes="muted" Text="Search by sender, category, date, amount or recognized text."/></StackPanel>
+        <StackPanel Spacing="4"><TextBlock Classes="heading" Name="LibraryHeading" Text="Documents"/><TextBlock Name="LibraryDescription" Classes="muted" Text="Choose a folder to browse your documents."/></StackPanel>
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <TextBox Name="SearchBox" Watermark="Search your documents…" TextChanged="SearchChanged"/>
           <Button Grid.Column="1" Content="Open archive folder" Click="OpenArchive"/>
         </Grid>
-        <Grid Grid.Row="2" ColumnDefinitions="*,12,*">
+        <Grid Grid.Row="2" ColumnDefinitions="220,12,300,12,*">
           <Border Classes="card" Padding="12">
+            <Grid RowDefinitions="Auto,*" RowSpacing="10">
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="field" Text="FOLDERS"/><Button Grid.Column="1" Name="CreateFolderIcon" Content="＋" FontSize="18" Padding="7,1" ToolTip.Tip="Create a folder" Click="CreateFolder"/></Grid>
+              <StackPanel Grid.Row="1" Spacing="8"><ListBox Name="FolderNavigation" SelectionChanged="FolderSelected"/><TextBlock Name="EmptyFolders" Text="No folders yet. Click + to create one." Classes="muted" TextWrapping="Wrap"/></StackPanel>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card" Padding="12">
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
               <TextBlock Name="LibraryCount" Classes="field" Text="0 DOCUMENTS"/>
               <ListBox Grid.Row="1" Name="DocumentList" SelectionChanged="DocumentSelected">
-                <ListBox.ItemTemplate><DataTemplate><StackPanel Spacing="4" Margin="3,5"><TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Summary}" FontSize="12" Classes="muted"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+                <ListBox.ItemTemplate><DataTemplate><StackPanel Spacing="4" Margin="3,5"><TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Summary}" FontSize="12" Classes="muted"/><TextBlock Text="{Binding ReviewLabel}" FontSize="11" Foreground="#A36B25"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
               </ListBox>
             </Grid>
           </Border>
-          <Border Grid.Column="2" Classes="card">
+          <Border Grid.Column="4" Classes="card">
             <ScrollViewer>
               <StackPanel Spacing="10">
                 <TextBlock Name="SelectedDocumentTitle" Classes="section" Text="Select a document" TextWrapping="Wrap"/>
+                <Border Name="ReviewNotice" IsVisible="False" Background="#FFF3DC" BorderBrush="#E6BC73" BorderThickness="1" CornerRadius="6" Padding="10"><TextBlock Name="ReviewNoticeText" Foreground="#805A1A" TextWrapping="Wrap"/></Border>
                 <TextBlock Name="DocumentReason" Classes="muted"/>
                 <StackPanel Name="DocEditor" IsEnabled="False" Spacing="8">
                   <TextBlock Classes="field" Text="SENDER / BUSINESS"/><TextBox Name="DocVendor"/>
-                  <TextBlock Classes="field" Text="CATEGORY"/><ComboBox Name="DocCategory" HorizontalAlignment="Stretch"/>
+                  <TextBlock Classes="field" Text="CATEGORY"/><ComboBox Name="DocCategory" HorizontalAlignment="Stretch" SelectionChanged="CategoryChanged"/>
                   <TextBlock Classes="field" Text="DATE"/><TextBox Name="DocDate" Watermark="YYYY-MM-DD"/>
                   <TextBlock Classes="field" Text="AMOUNT (USD)"/><TextBox Name="DocAmount"/>
                   <Button Classes="primary" Content="Save &amp; mark reviewed" Click="ApproveDocument"/>
+                  <TextBlock Classes="field" Text="ORGANIZE IN FOLDER"/>
+                  <ComboBox Name="MoveFolderList" HorizontalAlignment="Stretch"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox Name="NewFolderBox" Watermark="New folder name or Folders\Subfolder"/>
+                    <Button Grid.Column="1" Content="Create folder" Click="CreateFolder"/>
+                  </Grid>
+                  <Button Content="Move document to selected folder" Click="MoveDocument"/>
+                  <TextBlock Name="DocumentFolder" Classes="muted" TextWrapping="Wrap"/>
                   <Button Content="Open PDF" Click="OpenDocument"/>
                   <Button Content="Open original scans folder" Click="OpenOriginals"/>
                   <TextBlock Classes="field" Text="RECOGNIZED TEXT"/>
@@ -147,6 +162,19 @@
           </Border>
         </Grid>
       </Grid>
+      <ScrollViewer Name="SearchView" IsVisible="False">
+        <StackPanel Spacing="16">
+          <StackPanel Spacing="4"><TextBlock Classes="heading" Text="Search documents"/><TextBlock Classes="muted" Text="Search by document name, then narrow the results with filters."/></StackPanel>
+          <Border Classes="card"><StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Search and filters"/>
+            <TextBox Name="NameSearchBox" Watermark="Document or sender name" TextChanged="SearchChanged"/>
+            <Grid ColumnDefinitions="*,12,*"><StackPanel Spacing="4"><TextBlock Classes="field" Text="CATEGORY"/><ComboBox Name="SearchCategory" SelectionChanged="SearchFilterChanged"/></StackPanel><StackPanel Grid.Column="2" Spacing="4"><TextBlock Classes="field" Text="STATUS"/><ComboBox Name="SearchStatus" SelectedIndex="0" SelectionChanged="SearchFilterChanged"><ComboBoxItem Content="All documents"/><ComboBoxItem Content="Needs review"/><ComboBoxItem Content="Reviewed"/></ComboBox></StackPanel></Grid>
+            <Grid ColumnDefinitions="*,12,*,12,*"><StackPanel Spacing="4"><TextBlock Classes="field" Text="FROM DATE"/><TextBox Name="SearchFromDate" Watermark="YYYY-MM-DD" TextChanged="SearchChanged"/></StackPanel><StackPanel Grid.Column="2" Spacing="4"><TextBlock Classes="field" Text="TO DATE"/><TextBox Name="SearchToDate" Watermark="YYYY-MM-DD" TextChanged="SearchChanged"/></StackPanel><StackPanel Grid.Column="4" Spacing="4"><TextBlock Classes="field" Text="AMOUNT CONTAINS"/><TextBox Name="SearchAmount" Watermark="e.g. 24.95" TextChanged="SearchChanged"/></StackPanel></Grid>
+          </StackPanel></Border>
+          <Border Classes="card" Padding="12"><Grid RowDefinitions="Auto,*" RowSpacing="10"><TextBlock Name="SearchResultCount" Classes="field" Text="0 RESULTS"/><ListBox Grid.Row="1" Name="SearchResultsList" SelectionChanged="SearchDocumentSelected" MinHeight="260"><ListBox.ItemTemplate><DataTemplate><StackPanel Spacing="4" Margin="3,5"><TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Summary}" FontSize="12" Classes="muted"/><TextBlock Text="{Binding RelativePath}" FontSize="11" Classes="muted" TextWrapping="Wrap"/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox></Grid></Border>
+          <Border Name="SearchSelectionCard" Classes="card" IsVisible="False"><StackPanel Spacing="8"><TextBlock Name="SearchSelectionTitle" Classes="section"/><TextBlock Name="SearchSelectionSummary" Classes="muted"/><TextBlock Name="SearchSelectionFolder" Classes="muted"/><Button Content="Open this document in Documents" HorizontalAlignment="Left" Click="OpenSearchDocument"/></StackPanel></Border>
+        </StackPanel>
+      </ScrollViewer>
       <ScrollViewer Name="SettingsView" IsVisible="False">
         <StackPanel Spacing="16">
           <StackPanel Spacing="4"><TextBlock Classes="heading" Text="Settings"/><TextBlock Classes="muted" Text="Choose where documents are stored and configure local OCR."/></StackPanel>

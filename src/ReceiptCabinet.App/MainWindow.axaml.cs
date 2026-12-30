@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using ReceiptCabinet.Core;
 
@@ -9,13 +11,18 @@ namespace ReceiptCabinet.App;
 
 public partial class MainWindow : Window
 {
+    sealed record FolderChoice(string Path, string Name) { public override string ToString() => Name; }
     CabinetSettings settings = new();
     Archive? archive;
     ScanBatch? batch;
     DocumentDraft? draft;
     FiledDocument? document;
     CancellationTokenSource? operation;
-    bool ready, reviewOnly, selectingDraft;
+    bool ready, selectingDraft;
+    string selectedFolder = "";
+    FiledDocument? searchDocument;
+    bool changingCategory;
+    bool changingFolders;
     readonly SupportDiagnostics diagnostics;
     ReleaseInfo? availableRelease;
     bool busy => operation is not null;
@@ -25,10 +32,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         diagnostics=new SupportDiagnostics(settingsOverride is null?null:Path.Combine(settingsOverride.ArchiveRoot,"_TestSupport","events.json"));
-        DraftCategory.ItemsSource = Intelligence.Categories;
-        DocCategory.ItemsSource = Intelligence.Categories;
-        try { settings = settingsOverride ?? CabinetSettings.Load(); archive = new Archive(settings.ArchiveRoot); }
+        try { settings = settingsOverride ?? CabinetSettings.Load(); settings.CustomCategories ??= new(); archive = new Archive(settings.ArchiveRoot, settings.CustomCategories); }
         catch (Exception ex) { Status($"Cannot load archive: {ex.Message}. Choose a valid folder in Settings."); }
+        RefreshCategoryChoices();
         RootBox.Text = settings.ArchiveRoot; OcrBox.Text = settings.TesseractPath; LanguageBox.Text = settings.Language;
         RepoBox.Text=settings.GithubRepository; SupportEmailBox.Text=settings.SupportEmail; AutoUpdateBox.IsChecked=settings.AutoCheckUpdates;
         VersionLabel.Text="Installed version "+BuildInfo.VersionText;
@@ -57,28 +63,29 @@ public partial class MainWindow : Window
     Archive CurrentArchive => archive ?? throw new InvalidOperationException("Choose a valid archive location in Settings.");
     void NavigateScan(object? s, RoutedEventArgs e) => Navigate("scan");
     void NavigateLibrary(object? s, RoutedEventArgs e) => Navigate("library");
-    void NavigateReview(object? s, RoutedEventArgs e) => Navigate("review");
+    void NavigateSearch(object? s, RoutedEventArgs e) => Navigate("search");
     void NavigateSettings(object? s, RoutedEventArgs e) => Navigate("settings");
     void NavigateHelp(object? s, RoutedEventArgs e) => Navigate("help");
     void Navigate(string target)
     {
         if (busy) return;
         ScanView.IsVisible = target == "scan";
-        LibraryView.IsVisible = target is "library" or "review";
+        LibraryView.IsVisible = target == "library";
+        SearchView.IsVisible = target == "search";
         SettingsView.IsVisible = target == "settings";
         HelpView.IsVisible = target == "help";
         NavHelp.Classes.Set("active",target=="help");
         NavScan.Classes.Set("active", target == "scan");
         NavLibrary.Classes.Set("active", target == "library");
-        NavReview.Classes.Set("active", target == "review");
+        NavSearch.Classes.Set("active", target == "search");
         NavSettings.Classes.Set("active", target == "settings");
-        reviewOnly = target == "review";
         if (LibraryView.IsVisible)
         {
-            LibraryHeading.Text = reviewOnly ? "Needs review" : "All documents";
-            LibraryDescription.Text = reviewOnly ? "Check uncertain documents, edit their details, then mark them reviewed." : "Search by sender, category, date, amount or recognized text.";
+            LibraryHeading.Text = "Documents";
+            LibraryDescription.Text = "Browse folders and review document details in one place.";
             RefreshLibrary();
         }
+        if (SearchView.IsVisible) RefreshSearch();
     }
     void UpdateCounts()
     {
@@ -89,37 +96,208 @@ public partial class MainWindow : Window
             int count = docs.Count(d => d.NeedsReview);
             FiledCount.Text = (docs.Count - count).ToString();
             ReviewCount.Text = count.ToString();
-            NavReview.Content = count == 0 ? "Needs review" : $"Needs review ({count})";
             var recent = docs.Where(d => !d.NeedsReview).Take(4).ToList();
             RecentList.ItemsSource = recent;
             EmptyRecent.IsVisible = recent.Count == 0;
         }
         catch (Exception ex) { Status(ex.Message); }
     }
-    void SearchChanged(object? s, TextChangedEventArgs e) { if (ready && LibraryView.IsVisible) RefreshLibrary(); }
+    void SearchChanged(object? s, TextChangedEventArgs e)
+    {
+        if (!ready) return;
+        if (LibraryView.IsVisible && s == SearchBox) RefreshLibrary();
+        if (SearchView.IsVisible) RefreshSearch();
+    }
+    void SearchFilterChanged(object? s, SelectionChangedEventArgs e) { if (ready && SearchView.IsVisible) RefreshSearch(); }
+    void RefreshCategoryChoices()
+    {
+        changingCategory = true;
+        DraftCategory.ItemsSource = Intelligence.CategoriesFor(settings.CustomCategories);
+        DocCategory.ItemsSource = Intelligence.CategoriesFor(settings.CustomCategories);
+        SearchCategory.ItemsSource = new[] { "All categories" }.Concat(Intelligence.CategoriesFor(settings.CustomCategories).Skip(1)).ToArray();
+        SearchCategory.SelectedIndex = 0;
+        changingCategory = false;
+    }
+    async void CategoryChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!ready || changingCategory || (sender as ComboBox)?.SelectedItem is not string selected || selected != Intelligence.DefineCategory) return;
+        var combo = (ComboBox)sender;
+        var previous = combo == DraftCategory ? draft?.Category : document?.Category;
+        var category = await PromptForCategory();
+        if (category is null)
+        {
+            changingCategory = true; combo.SelectedItem = previous ?? "Other"; changingCategory = false;
+            return;
+        }
+        try
+        {
+            if (Intelligence.Categories.Contains(category, StringComparer.OrdinalIgnoreCase) || settings.CustomCategories.Contains(category, StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentException("That category already exists.");
+            if (category.Length > 50 || Regex.IsMatch(category, "[<>:\"/\\\\|?*\\x00-\\x1F]"))
+                throw new ArgumentException("Use a category name of 1–50 characters without Windows file-name characters.");
+            settings.CustomCategories.Add(category);
+            settings.Save();
+            archive = new Archive(settings.ArchiveRoot, settings.CustomCategories);
+            RefreshCategoryChoices();
+            combo.SelectedItem = category;
+            Status($"Category '{category}' added.");
+        }
+        catch (Exception ex)
+        {
+            changingCategory = true; combo.SelectedItem = previous ?? "Other"; changingCategory = false;
+            Status(ex.Message);
+        }
+    }
+    async Task<string?> PromptForCategory()
+    {
+        var input = new TextBox { Watermark = "Category name", MinWidth = 300 };
+        var dialog = new Window { Title = "Define your own category", Width = 390, Height = 175, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var add = new Button { Content = "Add category", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Right };
+        add.Click += (_, _) => dialog.Close(input.Text?.Trim());
+        cancel.Click += (_, _) => dialog.Close(null);
+        input.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) dialog.Close(input.Text?.Trim()); };
+        dialog.Content = new StackPanel { Margin = new Thickness(20), Spacing = 12, Children =
+        {
+            new TextBlock { Text = "Enter a category name to keep in your list." }, input,
+            new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { cancel, add } }
+        }};
+        return await dialog.ShowDialog<string?>(this);
+    }
     void RefreshLibrary(string? select = null)
     {
         if (archive is null) return;
         try
         {
-            var docs = archive.List(SearchBox.Text ?? "", reviewOnly);
+            var name = (SearchBox.Text ?? "").Trim();
+            var docs = archive.List().Where(d =>
+                (selectedFolder.Length == 0 || string.Equals(Path.GetDirectoryName(d.RelativePath), selectedFolder, StringComparison.OrdinalIgnoreCase)) &&
+                (name.Length == 0 || d.DisplayName.Contains(name, StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(d.RelativePath).Contains(name, StringComparison.OrdinalIgnoreCase))).ToList();
             DocumentList.ItemsSource = docs;
             LibraryCount.Text = $"{docs.Count} DOCUMENT{(docs.Count == 1 ? "" : "S")}";
+            RefreshFolders();
             DocumentList.SelectedItem = select is null ? docs.FirstOrDefault() : docs.FirstOrDefault(d => d.Id == select);
             if (DocumentList.SelectedItem is null) SetDocument(null);
         }
         catch (Exception ex) { Status(ex.Message); }
     }
     void DocumentSelected(object? s, SelectionChangedEventArgs e) { if (ready) SetDocument(DocumentList.SelectedItem as FiledDocument); }
+    void FolderSelected(object? s, SelectionChangedEventArgs e)
+    {
+        if (!ready || changingFolders || FolderNavigation.SelectedItem is not FolderChoice choice) return;
+        selectedFolder = choice.Path;
+        SearchBox.Text = "";
+        RefreshLibrary();
+    }
     void SetDocument(FiledDocument? value)
     {
         document = value;
         DocEditor.IsEnabled = value is not null;
         SelectedDocumentTitle.Text = value?.DisplayName ?? "Select a document";
-        DocumentReason.Text = value is null ? "" : (value.NeedsReview ? "Review required: " : "") + value.Reason;
+        DocumentReason.Text = value?.Reason ?? "";
+        ReviewNotice.IsVisible = value?.NeedsReview == true;
+        ReviewNoticeText.Text = value is null ? "" : $"Needs review: {value.Reason}";
         DocVendor.Text = value?.Vendor ?? ""; DocCategory.SelectedItem = value?.Category;
         DocDate.Text = value?.Date ?? ""; DocAmount.Text = value?.Amount ?? "";
         DocText.Text = value?.Text ?? "";
+        var currentFolder = value is null ? "" : Path.GetFileName(Path.GetDirectoryName(value.RelativePath) ?? "Archive root");
+        DocumentFolder.Text = value is null ? "" : $"Current folder: {currentFolder}";
+        changingCategory = true;
+        var currentPath = value is null ? "" : Path.GetDirectoryName(value.RelativePath) ?? "Folders";
+        MoveFolderList.SelectedItem = value is null ? null : MoveFolderList.Items.OfType<FolderChoice>().FirstOrDefault(f => f.Path.Equals(currentPath, StringComparison.OrdinalIgnoreCase));
+        changingCategory = false;
+    }
+    void RefreshFolders()
+    {
+        try
+        {
+            changingFolders = true;
+            var folders = CurrentArchive.ListUserFolders();
+            var choices = new[] { new FolderChoice("", "All documents") }.Concat(folders.Where(f => !f.Equals("Folders", StringComparison.OrdinalIgnoreCase)).Select(f => new FolderChoice(f, Path.GetFileName(f)))).ToArray();
+            FolderNavigation.ItemsSource = choices;
+            EmptyFolders.IsVisible = folders.Count <= 1;
+            FolderNavigation.SelectedItem = choices.FirstOrDefault(c => c.Path.Equals(selectedFolder, StringComparison.OrdinalIgnoreCase));
+            MoveFolderList.ItemsSource = folders.Select(f => new FolderChoice(f, Path.GetFileName(f))).ToArray();
+        }
+        catch (Exception ex) { Status(ex.Message); }
+        finally { changingFolders = false; }
+    }
+    async void CreateFolder(object? s, RoutedEventArgs e)
+    {
+        try
+        {
+            var name = await PromptForFolder();
+            if (name is null) return;
+            var folder = CurrentArchive.CreateUserFolder(name);
+            NewFolderBox.Text = ""; RefreshFolders(); FolderNavigation.SelectedItem = new FolderChoice(folder, Path.GetFileName(folder)); Status($"Folder created: {Path.GetFileName(folder)}");
+        }
+        catch (Exception ex) { Status(ex.Message); }
+    }
+    async Task<string?> PromptForFolder()
+    {
+        var input = new TextBox { Watermark = "Folder name or Folders\\Subfolder", MinWidth = 300 };
+        var dialog = new Window { Title = "Create folder", Width = 410, Height = 175, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var create = new Button { Content = "Create folder", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Right };
+        create.Click += (_, _) => dialog.Close(input.Text?.Trim());
+        cancel.Click += (_, _) => dialog.Close(null);
+        input.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) dialog.Close(input.Text?.Trim()); };
+        dialog.Content = new StackPanel { Margin = new Thickness(20), Spacing = 12, Children =
+        {
+            new TextBlock { Text = "Choose a name for the new folder." }, input,
+            new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { cancel, create } }
+        }};
+        return await dialog.ShowDialog<string?>(this);
+    }
+    void MoveDocument(object? s, RoutedEventArgs e)
+    {
+        if (document is null) return;
+        try
+        {
+            var folder = (MoveFolderList.SelectedItem as FolderChoice)?.Path;
+            if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentException("Choose a destination folder first.");
+            var result = CurrentArchive.MoveDocument(document, folder);
+            RefreshLibrary(result.Id); Status("Document moved to the selected folder.");
+        }
+        catch (Exception ex) { Status(ex.Message); }
+    }
+    void RefreshSearch()
+    {
+        if (archive is null) return;
+        try
+        {
+            var name = NameSearchBox.Text?.Trim() ?? "";
+            var category = SearchCategory.SelectedItem as string;
+            var status = (SearchStatus.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "All documents";
+            DateOnly? from = DateOnly.TryParseExact(SearchFromDate.Text?.Trim(), "yyyy-MM-dd", out var fromDate) ? fromDate : null;
+            DateOnly? to = DateOnly.TryParseExact(SearchToDate.Text?.Trim(), "yyyy-MM-dd", out var toDate) ? toDate : null;
+            var amount = SearchAmount.Text?.Trim() ?? "";
+            var results = archive.List().Where(d =>
+                (name.Length == 0 || d.DisplayName.Contains(name, StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(d.RelativePath).Contains(name, StringComparison.OrdinalIgnoreCase)) &&
+                (string.IsNullOrWhiteSpace(category) || category == "All categories" || d.Category.Equals(category, StringComparison.OrdinalIgnoreCase)) &&
+                (status == "All documents" || (status == "Needs review" && d.NeedsReview) || (status == "Reviewed" && !d.NeedsReview)) &&
+                (!from.HasValue || (DateOnly.TryParseExact(d.Date, "yyyy-MM-dd", out var docFrom) && docFrom >= from.Value)) &&
+                (!to.HasValue || (DateOnly.TryParseExact(d.Date, "yyyy-MM-dd", out var docTo) && docTo <= to.Value)) &&
+                (amount.Length == 0 || d.Amount.Contains(amount, StringComparison.OrdinalIgnoreCase))).ToList();
+            SearchResultsList.ItemsSource = results;
+            SearchResultCount.Text = $"{results.Count} RESULT{(results.Count == 1 ? "" : "S")}";
+        }
+        catch (Exception ex) { Status(ex.Message); }
+    }
+    void SearchDocumentSelected(object? s, SelectionChangedEventArgs e)
+    {
+        searchDocument = SearchResultsList.SelectedItem as FiledDocument;
+        SearchSelectionCard.IsVisible = searchDocument is not null;
+        SearchSelectionTitle.Text = searchDocument?.DisplayName ?? "";
+        SearchSelectionSummary.Text = searchDocument?.Summary ?? "";
+        SearchSelectionFolder.Text = searchDocument is null ? "" : $"Folder: {Path.GetFileName(Path.GetDirectoryName(searchDocument.RelativePath) ?? "Archive root")}";
+    }
+    void OpenSearchDocument(object? s, RoutedEventArgs e)
+    {
+        if (searchDocument is null) return;
+        selectedFolder = "";
+        Navigate("library");
+        RefreshLibrary(searchDocument.Id);
     }
     void ApproveDocument(object? s, RoutedEventArgs e)
     {
@@ -157,8 +335,8 @@ public partial class MainWindow : Window
     {
         if (busy) return;
         operation = new();
-        ScanView.IsEnabled = LibraryView.IsEnabled = SettingsView.IsEnabled = HelpView.IsEnabled = false;
-        NavScan.IsEnabled = NavLibrary.IsEnabled = NavReview.IsEnabled = NavSettings.IsEnabled = NavHelp.IsEnabled = false;
+        ScanView.IsEnabled = LibraryView.IsEnabled = SearchView.IsEnabled = SettingsView.IsEnabled = HelpView.IsEnabled = false;
+        NavScan.IsEnabled = NavLibrary.IsEnabled = NavSearch.IsEnabled = NavSettings.IsEnabled = NavHelp.IsEnabled = false;
         Progress.IsVisible = CancelButton.IsVisible = true;
         try { await action(operation.Token); }
         catch (OperationCanceledException) { Status("Cancelled. Any original scans already captured were kept."); }
@@ -166,8 +344,8 @@ public partial class MainWindow : Window
         finally
         {
             operation.Dispose(); operation = null;
-            ScanView.IsEnabled = LibraryView.IsEnabled = SettingsView.IsEnabled = HelpView.IsEnabled = true;
-            NavScan.IsEnabled = NavLibrary.IsEnabled = NavReview.IsEnabled = NavSettings.IsEnabled = NavHelp.IsEnabled = true;
+            ScanView.IsEnabled = LibraryView.IsEnabled = SearchView.IsEnabled = SettingsView.IsEnabled = HelpView.IsEnabled = true;
+            NavScan.IsEnabled = NavLibrary.IsEnabled = NavSearch.IsEnabled = NavSettings.IsEnabled = NavHelp.IsEnabled = true;
             Progress.IsVisible = CancelButton.IsVisible = false;
             UpdateCounts();
         }
@@ -297,7 +475,7 @@ public partial class MainWindow : Window
         try
         {
             string category = DraftCategory.SelectedItem as string ?? "Other", date = DraftDate.Text?.Trim() ?? "", amount = DraftAmount.Text?.Trim() ?? "";
-            Archive.Validate(category,date,amount);
+            Archive.Validate(category,date,amount,settings.CustomCategories);
             draft.Vendor = DraftVendor.Text?.Trim() ?? ""; draft.Category = category;
             draft.Date = date; draft.Amount = amount;
             bool requestedReview = DraftReview.IsChecked == true;
@@ -404,7 +582,7 @@ public partial class MainWindow : Window
             updated.SupportEmail=SupportDiagnostics.ValidateEmail(updated.SupportEmail);
             if(updated.AutoCheckUpdates&&updated.GithubRepository.Length==0)throw new ArgumentException("Configure a GitHub repository before enabling startup checks.");
             var changedRepo=!string.Equals(updated.GithubRepository,settings.GithubRepository,StringComparison.OrdinalIgnoreCase);
-            var next = new Archive(updated.ArchiveRoot);
+            var next = new Archive(updated.ArchiveRoot, updated.CustomCategories);
             updated.Save(); settings = updated; archive = next;
             RepoBox.Text=settings.GithubRepository; SupportEmailBox.Text=settings.SupportEmail;
             if(changedRepo)ResetUpdateResult();

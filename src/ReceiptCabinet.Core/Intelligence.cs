@@ -6,6 +6,13 @@ namespace ReceiptCabinet.Core;
 public static class Intelligence
 {
     public static readonly string[] Categories = ["Receipts", "Invoices", "Medical", "Utilities", "Tax Documents", "Banking", "Insurance", "Correspondence", "Other"];
+    public const string DefineCategory = "Define your own…";
+    public static string[] CategoriesFor(IEnumerable<string>? customCategories = null)
+    {
+        var custom = (customCategories ?? []).Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return [DefineCategory, ..Categories, ..custom.Where(c => !Categories.Contains(c, StringComparer.OrdinalIgnoreCase))];
+    }
     static readonly Regex PagePattern = new(@"\bpage\s*(\d{1,3})\s*(?:of|/)\s*(\d{1,3})\b", RegexOptions.IgnoreCase);
     static readonly Regex DatePattern = new(@"\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4})\b", RegexOptions.IgnoreCase);
     static readonly Regex AmountPattern = new(@"(?im)^\s*(?:grand\s+total|amount\s+due|total\s+due|balance\s+due|total)(?:\s*[:$£€]|\s+)+\s*(?:USD\s*)?\$?\s*([\d,]+\.\d{2})\s*$");

@@ -1,4 +1,5 @@
 using ReceiptCabinet.Core;
+using Microsoft.Data.Sqlite;
 using PdfSharp.Pdf.IO;
 
 if(args.Length==3&&args[0]=="--verify-package")
@@ -37,6 +38,8 @@ Assert(uncertain.Count==1 && uncertain[0].NeedsReview,"Ambiguous boundary retain
 var consecutive=Intelligence.Group([P(1,receipt),P(2,"Target\nReceipt\n12/25/2026\nTOTAL 9.99")]);
 Assert(consecutive.Count==2,"Consecutive receipts with ending/new sender split");
 Assert(Archive.SafeName("CON")=="_CON" && !Archive.SafeName("../bad/thing").Contains('/'),"Windows-safe folder naming");
+Assert(Intelligence.CategoriesFor(["Travel"]).First()==Intelligence.DefineCategory && Intelligence.CategoriesFor(["Travel"]).Contains("Travel"),"Custom category appears after define option");
+Archive.Validate("Travel","","",["Travel"]);
 bool invalid=false; try { Archive.Validate("Receipts","2026-02-30","2.00"); } catch (ArgumentException) {invalid=true;}
 Assert(invalid,"Invalid calendar date rejected");
 if (args.Length > 0)
@@ -54,6 +57,9 @@ if (args.Length > 0)
         Assert(Directory.GetFiles(batch.SourceDirectory).Length==images.Length,"All original scans preserved");
         var docs=batch.Documents.Select(x=>archive.FileDraft(x,batch.SourceDirectory)).ToArray();
         Assert(docs.Length==3 && archive.List().Count==3,"SQLite index and PDFs persisted");
+        var folder=archive.CreateUserFolder("Folders\\Household");
+        var moved=archive.MoveDocument(docs[0],folder);
+        Assert(moved.RelativePath.StartsWith("Folders"+Path.DirectorySeparatorChar+"Household"+Path.DirectorySeparatorChar) && File.Exists(archive.Resolve(moved.RelativePath)) && !File.Exists(archive.Resolve(docs[0].RelativePath)),"User folder creation and document move update the index");
         using(var pdf=PdfReader.Open(archive.Resolve(docs[1].RelativePath),PdfDocumentOpenMode.Import)) Assert(pdf.PageCount==2,"Merged invoice is a two-page PDF");
         Assert(archive.List("Northwind").Count==1,"Recognized-text search retrieves the invoice");
         Assert(archive.List("",true).Count==1,"Needs review contains only uncertain item");
@@ -63,7 +69,7 @@ if (args.Length > 0)
         if (args.Length > 1) { Directory.CreateDirectory(args[1]); File.Copy(archive.Resolve(docs[1].RelativePath),Path.Combine(args[1],"merged-invoice.pdf"),true); }
         batch.Cleanup();
     }
-    finally {Directory.Delete(root,true);}
+    finally { SqliteConnection.ClearAllPools(); Directory.Delete(root,true); }
 }
 await ReleaseAndSupportTests.Run(Assert);
 Console.WriteLine($"{passed} checks passed.");

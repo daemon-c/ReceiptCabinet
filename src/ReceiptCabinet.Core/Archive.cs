@@ -9,9 +9,13 @@ public sealed class Archive
 {
     public string Root { get; }
     readonly string database;
-    public Archive(string root)
+    readonly HashSet<string> categories;
+    public Archive(string root, IEnumerable<string>? customCategories = null)
     {
         Root = Path.GetFullPath(root);
+        categories = new HashSet<string>(Intelligence.Categories, StringComparer.OrdinalIgnoreCase);
+        foreach (var category in customCategories ?? [])
+            if (!string.IsNullOrWhiteSpace(category)) categories.Add(category.Trim());
         Directory.CreateDirectory(Root);
         var index = Path.Combine(Root, "_Index");
         Directory.CreateDirectory(index);
@@ -43,9 +47,11 @@ public sealed class Archive
         if (System.Text.RegularExpressions.Regex.IsMatch(stem, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) cleaned = "_" + cleaned;
         return cleaned;
     }
-    public static void Validate(string category, string date, string amount)
+    public static void Validate(string category, string date, string amount, IEnumerable<string>? customCategories = null)
     {
-        if (!Intelligence.Categories.Contains(category)) throw new ArgumentException("Select a valid category.");
+        var validCategories = new HashSet<string>(Intelligence.Categories, StringComparer.OrdinalIgnoreCase);
+        foreach (var custom in customCategories ?? []) if (!string.IsNullOrWhiteSpace(custom)) validCategories.Add(custom.Trim());
+        if (!validCategories.Contains(category)) throw new ArgumentException("Select a valid category.");
         if (date.Length > 0 && !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             throw new ArgumentException("Date must be YYYY-MM-DD or blank.");
         if (amount.Length > 0 && (!decimal.TryParse(amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var a) || a < 0))
@@ -63,13 +69,13 @@ public sealed class Archive
     {
         var year = date.Length > 0 ? date[..4] : "Undated";
         string v = SafeName(vendor);
-        string folder = review ? Path.Combine("Needs Review", year) : Path.Combine(year, category, v);
+        string folder = review ? Path.Combine("Needs Review", year) : Path.Combine(year, SafeName(category), v);
         string file = $"{(date.Length > 0 ? date : "Undated")}_{v}{(amount.Length > 0 ? "_" + SafeName(amount) : "")}_{id[..8]}.pdf";
         return Path.Combine(folder, file);
     }
     public FiledDocument FileDraft(DocumentDraft draft, string sourceDirectory)
     {
-        Validate(draft.Category, draft.Date, draft.Amount);
+        Validate(draft.Category, draft.Date, draft.Amount, categories);
         if (draft.Pages.Count == 0) throw new ArgumentException("Cannot file an empty document.");
         string id = Guid.NewGuid().ToString("N");
         string relative = NewPath(id, draft.Vendor, draft.Category, draft.Date, draft.Amount, draft.NeedsReview);
@@ -120,9 +126,53 @@ public sealed class Archive
         while (r.Read()) list.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetInt32(6),r.GetString(7),r.GetInt32(8)!=0,r.GetString(9),r.GetString(10),r.GetString(11)));
         return list;
     }
+    public List<string> ListUserFolders()
+    {
+        var root = Resolve("Folders");
+        if (!Directory.Exists(root)) return ["Folders"];
+        return ["Folders", ..Directory.GetDirectories(root, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(Root, path))
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)];
+    }
+    public string CreateUserFolder(string relativeFolder)
+    {
+        var normalized = NormalizeUserFolder(relativeFolder);
+        Directory.CreateDirectory(Resolve(normalized));
+        return normalized;
+    }
+    static string NormalizeUserFolder(string relativeFolder)
+    {
+        var value = relativeFolder.Trim().Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+        if (value.Length == 0) throw new ArgumentException("Enter a folder name.");
+        var parts = value.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || !parts[0].Equals("Folders", StringComparison.OrdinalIgnoreCase)) parts = ["Folders", ..parts];
+        if (parts.Any(part => part is "." or ".." || string.IsNullOrWhiteSpace(part))) throw new ArgumentException("Folder names cannot contain . or ...");
+        return Path.Combine(parts.Select(part => SafeName(part)).ToArray());
+    }
+    public FiledDocument MoveDocument(FiledDocument old, string relativeFolder)
+    {
+        var folder = NormalizeUserFolder(relativeFolder);
+        var from = Resolve(old.RelativePath);
+        var to = Resolve(Path.Combine(folder, Path.GetFileName(old.RelativePath)));
+        if (!File.Exists(from)) throw new FileNotFoundException("The document PDF was not found.", from);
+        if (string.Equals(from, to, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return old;
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Copy(from, to, false);
+        var next = old with { RelativePath = Path.GetRelativePath(Root, to) };
+        try
+        {
+            using var conn = Connect(); using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE documents SET path=$path WHERE id=$id AND path=$oldpath";
+            cmd.Parameters.AddWithValue("$path", next.RelativePath); cmd.Parameters.AddWithValue("$id", old.Id); cmd.Parameters.AddWithValue("$oldpath", old.RelativePath);
+            if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Document changed or was removed; refresh the library.");
+        }
+        catch { try { File.Delete(to); } catch { } throw; }
+        try { File.Delete(from); } catch { }
+        return next;
+    }
     public FiledDocument Approve(FiledDocument old, string vendor, string category, string date, string amount)
     {
-        Validate(category,date,amount);
+        Validate(category,date,amount, categories);
         string relative = NewPath(old.Id,vendor,category,date,amount,false);
         string from = Resolve(old.RelativePath), to = Resolve(relative);
         bool moved = !string.Equals(from,to,OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal);

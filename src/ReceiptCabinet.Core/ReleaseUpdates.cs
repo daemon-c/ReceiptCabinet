@@ -190,8 +190,8 @@ public sealed class ReleaseUpdates : IDisposable
             foreach(var entry in zip.Entries)
             {
                 token.ThrowIfCancellationRequested();
-                var name=entry.FullName;
-                if(name.Length>240||name.Contains('\\')||name.StartsWith('/')||name.Contains(':')||name.Any(char.IsControl))throw new InvalidDataException("Unsafe update entry.");
+                var name=entry.FullName.Replace('\\','/');
+                if(name.Length>240||name.StartsWith('/')||name.Contains(':')||name.Any(char.IsControl))throw new InvalidDataException("Unsafe update entry.");
                 var parts=name.TrimEnd('/').Split('/');
                 if(parts.Any(p=>p.Length==0||p is "." or ".."||p.EndsWith('.')||p.EndsWith(' ')||p.IndexOfAny(['<','>','"','|','?','*'])>=0||
                     Regex.IsMatch(p.Split('.')[0],@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$",RegexOptions.IgnoreCase)))throw new InvalidDataException("Unsafe update path.");
@@ -204,11 +204,12 @@ public sealed class ReleaseUpdates : IDisposable
             foreach(var entry in zip.Entries)
             {
                 token.ThrowIfCancellationRequested();
-                if(!entry.FullName.StartsWith("app/",StringComparison.Ordinal)||entry.FullName=="app/")continue;
-                var relative=entry.FullName[4..].TrimEnd('/');
+                var name=entry.FullName.Replace('\\','/');
+                if(!name.StartsWith("app/",StringComparison.Ordinal)||name=="app/")continue;
+                var relative=name[4..].TrimEnd('/');
                 var target=Path.GetFullPath(Path.Combine(stage,relative.Replace('/',Path.DirectorySeparatorChar)));
                 if(!target.StartsWith(Path.GetFullPath(stage)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Update path escaped staging.");
-                if(entry.FullName.EndsWith('/')){Directory.CreateDirectory(target);continue;}
+                if(name.EndsWith('/')){Directory.CreateDirectory(target);continue;}
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 using var input=entry.Open();
                 using var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None);

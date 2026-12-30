@@ -17,6 +17,7 @@ public sealed class CabinetSettings
     public string GithubRepository { get; set; } = BuildInfo.DeploymentDefault("githubRepository");
     public string SupportEmail { get; set; } = BuildInfo.DeploymentDefault("supportEmail");
     public bool AutoCheckUpdates { get; set; } = false;
+    public List<string> CustomCategories { get; set; } = new();
     public static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ReceiptCabinet", "settings.json");
     public static CabinetSettings Load()
     {
@@ -60,6 +61,7 @@ public sealed class ScanBatch
 public record FiledDocument(string Id, string Vendor, string Category, string Date, string Amount, string RelativePath, int PageCount, string Text, bool NeedsReview, string Created, string SourceDirectory, string Reason)
 {
     public string DisplayName => string.IsNullOrWhiteSpace(Vendor) ? "Unknown sender" : Vendor;
+    public string ReviewLabel => NeedsReview ? "Needs review" : "";
     public string Summary => $"{Category}  ·  {(Date.Length == 0 ? "Undated" : Date)}  ·  {PageCount} page{(PageCount == 1 ? "" : "s")}" + (Amount.Length == 0 ? "" : $"  ·  ${Amount}");
     public override string ToString() => $"{DisplayName} — {Summary}";
 }

@@ -14,6 +14,7 @@ Dispatcher.UIThread.RunJobs();
 var scan = win.FindControl<ScrollViewer>("ScanView")!;
 var library=win.FindControl<Grid>("LibraryView")!;
 var settings=win.FindControl<ScrollViewer>("SettingsView")!;
+var search=win.FindControl<ScrollViewer>("SearchView")!;
 if (!scan.IsVisible || library.IsVisible || settings.IsVisible) throw new Exception("Initial navigation incorrect");
 void Click(string name)
 {
@@ -23,8 +24,8 @@ void Click(string name)
 }
 Click("NavLibrary");
 if (!library.IsVisible || scan.IsVisible) throw new Exception("Library navigation failed");
-Click("NavReview");
-if (win.FindControl<TextBlock>("LibraryHeading")!.Text!="Needs review") throw new Exception("Review navigation failed");
+Click("NavSearch");
+if (!search.IsVisible || library.IsVisible) throw new Exception("Search navigation failed");
 Click("NavSettings");
 if (!settings.IsVisible) throw new Exception("Settings navigation failed");
 Click("NavHelp");
