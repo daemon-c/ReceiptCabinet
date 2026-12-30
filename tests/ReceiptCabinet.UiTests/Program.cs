@@ -16,6 +16,7 @@ var library=win.FindControl<Grid>("LibraryView")!;
 var settings=win.FindControl<ScrollViewer>("SettingsView")!;
 var search=win.FindControl<ScrollViewer>("SearchView")!;
 var analysis=win.FindControl<ScrollViewer>("AnalysisView")!;
+var previewButton=win.FindControl<Button>("OpenPreviewButton")!;
 var unfiled=win.FindControl<RadioButton>("UnfiledToggle")!;
 var filed=win.FindControl<RadioButton>("FiledToggle")!;
 if (!scan.IsVisible || library.IsVisible || settings.IsVisible) throw new Exception("Initial navigation incorrect");
@@ -28,6 +29,7 @@ void Click(string name)
 Click("NavLibrary");
 if (!library.IsVisible || scan.IsVisible) throw new Exception("Library navigation failed");
 if (unfiled.IsChecked != true || filed.IsChecked == true) throw new Exception("Documents default to unfiled scope");
+if (previewButton.IsEnabled) throw new Exception("Document preview should be disabled before a document is selected");
 Click("NavSearch");
 if (!search.IsVisible || library.IsVisible) throw new Exception("Search navigation failed");
 Click("NavAnalysis");

@@ -58,7 +58,7 @@ public sealed class ScanBatch
         if (Directory.Exists(WorkingDirectory)) Directory.Delete(WorkingDirectory, true);
     }
 }
-public record FiledDocument(string Id, string Vendor, string Category, string Date, string Amount, string RelativePath, int PageCount, string Text, bool NeedsReview, string Created, string SourceDirectory, string Reason)
+public record FiledDocument(string Id, string Vendor, string Category, string Date, string Amount, string RelativePath, int PageCount, string Text, bool NeedsReview, string Created, string SourceDirectory, string Reason, string PreviewSource = "")
 {
     public string DisplayName => string.IsNullOrWhiteSpace(Vendor) ? "Unknown sender" : Vendor;
     public string ReviewLabel => NeedsReview ? "Needs review" : "";

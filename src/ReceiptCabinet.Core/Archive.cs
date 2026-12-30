@@ -27,7 +27,8 @@ public sealed class Archive
             id TEXT PRIMARY KEY, vendor TEXT NOT NULL, category TEXT NOT NULL,
             docdate TEXT NOT NULL, amount TEXT NOT NULL, path TEXT NOT NULL UNIQUE,
             pages INTEGER NOT NULL, body TEXT NOT NULL, review INTEGER NOT NULL,
-            created TEXT NOT NULL, source TEXT NOT NULL, reason TEXT NOT NULL
+            created TEXT NOT NULL, source TEXT NOT NULL, reason TEXT NOT NULL,
+            preview TEXT NOT NULL DEFAULT ''
           ); CREATE INDEX IF NOT EXISTS documents_review ON documents(review);
           CREATE TABLE IF NOT EXISTS line_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT, document_id TEXT NOT NULL,
@@ -37,6 +38,13 @@ public sealed class Archive
           ); CREATE INDEX IF NOT EXISTS line_items_document ON line_items(document_id);
           """;
         cmd.ExecuteNonQuery();
+        try
+        {
+            cmd.CommandText = "ALTER TABLE documents ADD COLUMN preview TEXT NOT NULL DEFAULT ''";
+            cmd.ExecuteNonQuery();
+        }
+        catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+        BackfillPreviewSources();
     }
     SqliteConnection Connect()
     {
@@ -101,7 +109,8 @@ public sealed class Archive
             }
             File.Move(temp, full);
             var doc = new FiledDocument(id, draft.Vendor.Trim(), draft.Category, draft.Date, draft.Amount, relative, draft.Pages.Count, draft.Text,
-                draft.NeedsReview, DateTime.UtcNow.ToString("O"), Path.GetRelativePath(Root, sourceDirectory), draft.Reason);
+                draft.NeedsReview, DateTime.UtcNow.ToString("O"), Path.GetRelativePath(Root, sourceDirectory), draft.Reason,
+                Path.GetRelativePath(Root, draft.Pages[0].SourcePath));
             try { Insert(doc); InsertLineItems(doc, Intelligence.ExtractLineItems(draft.Text)); }
             catch { File.Delete(full); throw; }
             return doc;
@@ -111,7 +120,7 @@ public sealed class Archive
     void Insert(FiledDocument d)
     {
         using var conn = Connect(); using var cmd = conn.CreateCommand();
-        cmd.CommandText = "INSERT INTO documents VALUES ($id,$vendor,$category,$date,$amount,$path,$pages,$body,$review,$created,$source,$reason)";
+        cmd.CommandText = "INSERT INTO documents(id,vendor,category,docdate,amount,path,pages,body,review,created,source,reason,preview) VALUES ($id,$vendor,$category,$date,$amount,$path,$pages,$body,$review,$created,$source,$reason,$preview)";
         Bind(cmd, d); cmd.ExecuteNonQuery();
     }
     void InsertLineItems(FiledDocument document, IEnumerable<LineItem> items)
@@ -130,7 +139,7 @@ public sealed class Archive
     }
     static void Bind(SqliteCommand cmd, FiledDocument d)
     {
-        foreach (var (key,value) in new (string,object)[] { ("$id",d.Id),("$vendor",d.Vendor),("$category",d.Category),("$date",d.Date),("$amount",d.Amount),("$path",d.RelativePath),("$pages",d.PageCount),("$body",d.Text),("$review",d.NeedsReview?1:0),("$created",d.Created),("$source",d.SourceDirectory),("$reason",d.Reason) }) cmd.Parameters.AddWithValue(key,value);
+        foreach (var (key,value) in new (string,object)[] { ("$id",d.Id),("$vendor",d.Vendor),("$category",d.Category),("$date",d.Date),("$amount",d.Amount),("$path",d.RelativePath),("$pages",d.PageCount),("$body",d.Text),("$review",d.NeedsReview?1:0),("$created",d.Created),("$source",d.SourceDirectory),("$reason",d.Reason),("$preview",d.PreviewSource) }) cmd.Parameters.AddWithValue(key,value);
     }
     public List<FiledDocument> List(string query = "", bool reviewOnly = false)
     {
@@ -143,8 +152,36 @@ public sealed class Archive
         cmd.Parameters.AddWithValue("$review", reviewOnly ? 1 : 0);
         cmd.Parameters.AddWithValue("$q", query.Trim());
         using var r = cmd.ExecuteReader(); var list = new List<FiledDocument>();
-        while (r.Read()) list.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetInt32(6),r.GetString(7),r.GetInt32(8)!=0,r.GetString(9),r.GetString(10),r.GetString(11)));
+        while (r.Read()) list.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetInt32(6),r.GetString(7),r.GetInt32(8)!=0,r.GetString(9),r.GetString(10),r.GetString(11),r.GetString(12)));
         return list;
+    }
+    void BackfillPreviewSources()
+    {
+        using var conn = Connect();
+        using var read = conn.CreateCommand();
+        read.CommandText = "SELECT id,source,pages,created,preview FROM documents WHERE preview='' ORDER BY source,created";
+        var pending = new List<(string Id, string Source, int Pages, string Created)>();
+        using (var rows = read.ExecuteReader())
+            while (rows.Read()) pending.Add((rows.GetString(0), rows.GetString(1), rows.GetInt32(2), rows.GetString(3)));
+        foreach (var group in pending.GroupBy(row => row.Source, StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(group.Key)) continue;
+            string directory;
+            try { directory = Resolve(group.Key); } catch { continue; }
+            if (!Directory.Exists(directory)) continue;
+            var pages = Directory.GetFiles(directory).Where(OcrPipeline.IsSupported).OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+            var offset = 0;
+            foreach (var row in group.OrderBy(item => item.Created, StringComparer.Ordinal))
+            {
+                if (offset >= pages.Length) break;
+                using var update = conn.CreateCommand();
+                update.CommandText = "UPDATE documents SET preview=$preview WHERE id=$id AND preview=''";
+                update.Parameters.AddWithValue("$preview", Path.GetRelativePath(Root, pages[offset]));
+                update.Parameters.AddWithValue("$id", row.Id);
+                update.ExecuteNonQuery();
+                offset += Math.Max(1, row.Pages);
+            }
+        }
     }
     public List<LineItem> LineItems(string documentId)
     {

@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using ReceiptCabinet.Core;
 
@@ -23,6 +25,9 @@ public partial class MainWindow : Window
     FiledDocument? searchDocument;
     bool changingCategory;
     bool changingFolders;
+    Bitmap? previewBitmap;
+    MemoryStream? previewStream;
+    CancellationTokenSource? previewLoad;
     readonly SupportDiagnostics diagnostics;
     ReleaseInfo? availableRelease;
     bool busy => operation is not null;
@@ -55,7 +60,7 @@ public partial class MainWindow : Window
         Closing += (_, e) =>
         {
             if (busy) { e.Cancel = true; operation?.Cancel(); Status("Cancelling. Close the window when the operation finishes."); }
-            else { try { batch?.Cleanup(); } catch {} }
+            else { try { batch?.Cleanup(); } catch {} previewLoad?.Cancel(); previewBitmap?.Dispose(); previewStream?.Dispose(); }
         };
     }
 
@@ -208,7 +213,11 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { Status(ex.Message); }
     }
-    void DocumentSelected(object? s, SelectionChangedEventArgs e) { if (ready) SetDocument(DocumentList.SelectedItem as FiledDocument); }
+    void DocumentSelected(object? s, SelectionChangedEventArgs e)
+    {
+        if (!ready) return;
+        SetDocument(e.AddedItems.OfType<FiledDocument>().FirstOrDefault());
+    }
     void FolderSelected(object? s, SelectionChangedEventArgs e)
     {
         if (!ready || changingFolders || FolderNavigation.SelectedItem is not FolderChoice choice) return;
@@ -228,12 +237,104 @@ public partial class MainWindow : Window
         DocDate.Text = value?.Date ?? ""; DocAmount.Text = value?.Amount ?? "";
         DocText.Text = value?.Text ?? "";
         DocItems.ItemsSource = value is null ? null : CurrentArchive.LineItems(value.Id);
+        ResetDocumentPreview(value);
         var currentFolder = value is null ? "" : Path.GetFileName(Path.GetDirectoryName(value.RelativePath) ?? "Archive root");
         DocumentFolder.Text = value is null ? "" : $"Current folder: {currentFolder}";
         changingCategory = true;
         var currentPath = value is null ? "" : Path.GetDirectoryName(value.RelativePath) ?? "Folders";
         MoveFolderList.SelectedItem = value is null ? null : MoveFolderList.Items.OfType<FolderChoice>().FirstOrDefault(f => f.Path.Equals(currentPath, StringComparison.OrdinalIgnoreCase));
         changingCategory = false;
+    }
+    void ResetDocumentPreview(FiledDocument? value)
+    {
+        previewLoad?.Cancel();
+        previewLoad = value is null ? null : new CancellationTokenSource();
+        previewBitmap?.Dispose(); previewBitmap = null;
+        previewStream?.Dispose(); previewStream = null;
+        DocumentPreview.Source = null;
+        DocumentPreview.IsVisible = false;
+        OpenPreviewButton.IsEnabled = value is not null;
+        PreviewPageLabel.Text = "";
+        PreviewUnavailable.IsVisible = true;
+        PreviewUnavailable.Text = value is null ? "Select a document to load its preview." : "Loading preview…";
+        if (value is not null && previewLoad is not null) _ = LoadRegularPreviewAsync(value, previewLoad.Token);
+    }
+    async Task LoadRegularPreviewAsync(FiledDocument value, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(120, token);
+            var source = PreviewSourcePath(value);
+            if (source is null) throw new FileNotFoundException();
+            var bytes = await Task.Run(() => ReceiptCabinet.Core.DocumentPreview.CropToContent(source), token);
+            token.ThrowIfCancellationRequested();
+            if (previewLoad is null || previewLoad.IsCancellationRequested) return;
+            var stream = new MemoryStream(bytes);
+            var bitmap = new Bitmap(stream);
+            previewStream = stream; previewBitmap = bitmap;
+            DocumentPreview.Source = bitmap;
+            DocumentPreview.IsVisible = true;
+            PreviewUnavailable.IsVisible = false;
+            PreviewPageLabel.Text = $"Regular preview — page 1 of {value.PageCount}";
+        }
+        catch (OperationCanceledException) { }
+        catch { PreviewUnavailable.Text = "Regular preview unavailable. Use Quick Look to try the original scan."; }
+    }
+    string? PreviewSourcePath(FiledDocument value)
+    {
+        if (archive is null) return null;
+        try
+        {
+            var source = !string.IsNullOrWhiteSpace(value.PreviewSource) ? CurrentArchive.Resolve(value.PreviewSource) : null;
+            if (source is null || !File.Exists(source))
+            {
+                var sourceDirectory = CurrentArchive.Resolve(value.SourceDirectory);
+                source = Directory.Exists(sourceDirectory)
+                    ? Directory.GetFiles(sourceDirectory).Where(OcrPipeline.IsSupported).OrderBy(path => path, StringComparer.OrdinalIgnoreCase).FirstOrDefault()
+                    : null;
+            }
+            if (source is null || !File.Exists(source))
+            {
+                return null;
+            }
+            return source;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+    async void OpenQuickPreview(object? s, RoutedEventArgs e)
+    {
+        if (document is null) return;
+        try
+        {
+            var source = PreviewSourcePath(document);
+            if (source is null) { Status("The original scan is not available for preview."); return; }
+            var stream = new MemoryStream(await File.ReadAllBytesAsync(source));
+            var bitmap = new Bitmap(stream);
+            var image = new Image { Source = bitmap, Stretch = Avalonia.Media.Stretch.None };
+            var viewer = new ScrollViewer
+            {
+                Content = image,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Avalonia.Media.Brushes.White
+            };
+            var close = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right };
+            var quickLook = new Window
+            {
+                Title = $"Preview — {document.DisplayName}",
+                Width = 1100, Height = 800,
+                MinWidth = 650, MinHeight = 450,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new DockPanel { LastChildFill = true, Children = { new Border { Padding = new Thickness(12, 8), Child = close }, viewer } }
+            };
+            close.Click += (_, _) => quickLook.Close();
+            quickLook.Closed += (_, _) => { bitmap.Dispose(); stream.Dispose(); };
+            quickLook.Show(this);
+        }
+        catch (Exception ex) { Status($"Preview unavailable: {ex.Message}"); }
     }
     void RefreshFolders()
     {

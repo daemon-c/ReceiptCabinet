@@ -58,7 +58,7 @@ if (args.Length > 0)
         Assert(batch.Documents[1].Pages.Count==2,"Real OCR preserves numbered multi-page invoice");
         Assert(Directory.GetFiles(batch.SourceDirectory).Length==images.Length,"All original scans preserved");
         var docs=batch.Documents.Select(x=>archive.FileDraft(x,batch.SourceDirectory)).ToArray();
-        Assert(docs.Length==3 && archive.List().Count==3,"SQLite index and PDFs persisted");
+        Assert(docs.Length==3 && archive.List().Count==3 && docs.Select(d=>d.PreviewSource).Distinct(StringComparer.OrdinalIgnoreCase).Count()==3 && docs.All(d=>File.Exists(archive.Resolve(d.PreviewSource))),"SQLite index, PDFs and per-document preview sources persisted");
         var folder=archive.CreateUserFolder("Folders\\Household");
         var moved=archive.MoveDocument(docs[0],folder);
         Assert(moved.RelativePath.StartsWith("Folders"+Path.DirectorySeparatorChar+"Household"+Path.DirectorySeparatorChar) && File.Exists(archive.Resolve(moved.RelativePath)) && !File.Exists(archive.Resolve(docs[0].RelativePath)),"User folder creation and document move update the index");

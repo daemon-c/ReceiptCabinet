@@ -144,6 +144,15 @@
             <ScrollViewer>
               <StackPanel Spacing="10">
                 <TextBlock Name="SelectedDocumentTitle" Classes="section" Text="Select a document" TextWrapping="Wrap"/>
+                <TextBlock Classes="field" Text="DOCUMENT PREVIEW"/>
+                <Border Classes="card" Background="#F7F8FA" Padding="8" Height="360">
+                  <Grid RowDefinitions="*,Auto,Auto" RowSpacing="8">
+                    <Image Name="DocumentPreview" Stretch="Uniform" IsVisible="False"/>
+                    <TextBlock Name="PreviewUnavailable" Text="Select a document to load its preview." Classes="muted" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Row="1" Name="PreviewPageLabel" Classes="muted" Text="" HorizontalAlignment="Center"/>
+                    <Button Grid.Row="2" Name="OpenPreviewButton" Content="Can't read? Click to preview" Click="OpenQuickPreview" IsEnabled="False" HorizontalAlignment="Center"/>
+                  </Grid>
+                </Border>
                 <Border Name="ReviewNotice" IsVisible="False" Background="#FFF3DC" BorderBrush="#E6BC73" BorderThickness="1" CornerRadius="6" Padding="10"><TextBlock Name="ReviewNoticeText" Foreground="#805A1A" TextWrapping="Wrap"/></Border>
                 <TextBlock Name="DocumentReason" Classes="muted"/>
                 <StackPanel Name="DocEditor" IsEnabled="False" Spacing="8">
