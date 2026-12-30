@@ -65,3 +65,17 @@ public record FiledDocument(string Id, string Vendor, string Category, string Da
     public string Summary => $"{Category}  ·  {(Date.Length == 0 ? "Undated" : Date)}  ·  {PageCount} page{(PageCount == 1 ? "" : "s")}" + (Amount.Length == 0 ? "" : $"  ·  ${Amount}");
     public override string ToString() => $"{DisplayName} — {Summary}";
 }
+public record LineItem(long Id, string DocumentId, string Description, decimal Quantity, decimal UnitPrice, decimal Total, string Category, double Confidence, bool IsCredit)
+{
+    public string Display => $"{(Quantity == 1 ? "" : $"{Quantity:0.##} × ")}{Description}  ${Total:0.00}";
+}
+public record AnalysisCategory(string Name, decimal Amount, int DocumentCount, double Percent)
+{
+    public string AmountDisplay => $"${Amount:0.00}";
+}
+public record AnalysisItem(string Description, decimal Quantity, decimal Amount, int DocumentCount)
+{
+    public string QuantityDisplay => Quantity == decimal.Truncate(Quantity) ? Quantity.ToString("0") : Quantity.ToString("0.##");
+    public string AmountDisplay => $"${Amount:0.00}";
+}
+public record AnalysisReport(decimal Debits, decimal Credits, int DocumentCount, int ItemCount, List<AnalysisCategory> Categories, List<AnalysisItem> Items);

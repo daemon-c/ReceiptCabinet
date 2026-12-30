@@ -29,6 +29,12 @@ public sealed class Archive
             pages INTEGER NOT NULL, body TEXT NOT NULL, review INTEGER NOT NULL,
             created TEXT NOT NULL, source TEXT NOT NULL, reason TEXT NOT NULL
           ); CREATE INDEX IF NOT EXISTS documents_review ON documents(review);
+          CREATE TABLE IF NOT EXISTS line_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, document_id TEXT NOT NULL,
+            description TEXT NOT NULL, quantity REAL NOT NULL, unit_price REAL NOT NULL,
+            total REAL NOT NULL, category TEXT NOT NULL, confidence REAL NOT NULL,
+            credit INTEGER NOT NULL DEFAULT 0
+          ); CREATE INDEX IF NOT EXISTS line_items_document ON line_items(document_id);
           """;
         cmd.ExecuteNonQuery();
     }
@@ -96,7 +102,7 @@ public sealed class Archive
             File.Move(temp, full);
             var doc = new FiledDocument(id, draft.Vendor.Trim(), draft.Category, draft.Date, draft.Amount, relative, draft.Pages.Count, draft.Text,
                 draft.NeedsReview, DateTime.UtcNow.ToString("O"), Path.GetRelativePath(Root, sourceDirectory), draft.Reason);
-            try { Insert(doc); }
+            try { Insert(doc); InsertLineItems(doc, Intelligence.ExtractLineItems(draft.Text)); }
             catch { File.Delete(full); throw; }
             return doc;
         }
@@ -107,6 +113,20 @@ public sealed class Archive
         using var conn = Connect(); using var cmd = conn.CreateCommand();
         cmd.CommandText = "INSERT INTO documents VALUES ($id,$vendor,$category,$date,$amount,$path,$pages,$body,$review,$created,$source,$reason)";
         Bind(cmd, d); cmd.ExecuteNonQuery();
+    }
+    void InsertLineItems(FiledDocument document, IEnumerable<LineItem> items)
+    {
+        using var conn = Connect(); using var tx = conn.BeginTransaction();
+        foreach (var item in items)
+        {
+            using var cmd = conn.CreateCommand(); cmd.Transaction = tx;
+            cmd.CommandText = "INSERT INTO line_items(document_id,description,quantity,unit_price,total,category,confidence,credit) VALUES ($document,$description,$quantity,$unit,$total,$category,$confidence,$credit)";
+            cmd.Parameters.AddWithValue("$document", document.Id); cmd.Parameters.AddWithValue("$description", item.Description);
+            cmd.Parameters.AddWithValue("$quantity", item.Quantity); cmd.Parameters.AddWithValue("$unit", item.UnitPrice); cmd.Parameters.AddWithValue("$total", item.Total);
+            cmd.Parameters.AddWithValue("$category", item.Category); cmd.Parameters.AddWithValue("$confidence", item.Confidence); cmd.Parameters.AddWithValue("$credit", item.IsCredit ? 1 : 0);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
     static void Bind(SqliteCommand cmd, FiledDocument d)
     {
@@ -125,6 +145,43 @@ public sealed class Archive
         using var r = cmd.ExecuteReader(); var list = new List<FiledDocument>();
         while (r.Read()) list.Add(new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetInt32(6),r.GetString(7),r.GetInt32(8)!=0,r.GetString(9),r.GetString(10),r.GetString(11)));
         return list;
+    }
+    public List<LineItem> LineItems(string documentId)
+    {
+        using var conn = Connect(); using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id,document_id,description,quantity,unit_price,total,category,confidence,credit FROM line_items WHERE document_id=$document ORDER BY id";
+        cmd.Parameters.AddWithValue("$document", documentId);
+        using var r = cmd.ExecuteReader(); var list = new List<LineItem>();
+        while (r.Read()) list.Add(new(r.GetInt64(0),r.GetString(1),r.GetString(2),Convert.ToDecimal(r.GetDouble(3)),Convert.ToDecimal(r.GetDouble(4)),Convert.ToDecimal(r.GetDouble(5)),r.GetString(6),r.GetDouble(7),r.GetInt32(8)!=0));
+        return list;
+    }
+    public AnalysisReport Analyze(DateOnly? from = null, DateOnly? to = null)
+    {
+        var documents = List().Where(d =>
+            (!from.HasValue || DateOnly.TryParseExact(d.Date, "yyyy-MM-dd", out var start) && start >= from.Value) &&
+            (!to.HasValue || DateOnly.TryParseExact(d.Date, "yyyy-MM-dd", out var end) && end <= to.Value)).ToList();
+        var categories = new Dictionary<string,(decimal Amount,int Documents)>(StringComparer.OrdinalIgnoreCase);
+        var items = new Dictionary<string,(decimal Quantity,decimal Amount,int Documents)>(StringComparer.OrdinalIgnoreCase);
+        decimal debits = 0, credits = 0; int itemCount = 0;
+        foreach (var doc in documents)
+        {
+            if (decimal.TryParse(doc.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+            {
+                if (Intelligence.IsCredit(doc.Text)) credits += amount; else debits += amount;
+                var category = Intelligence.SpendingCategory(doc.Vendor, doc.Text, doc.Category);
+                categories[category] = categories.TryGetValue(category, out var current) ? (current.Amount + amount, current.Documents + 1) : (amount, 1);
+            }
+            foreach (var item in LineItems(doc.Id))
+            {
+                itemCount++;
+                var key = item.Description.Trim();
+                items[key] = items.TryGetValue(key, out var current) ? (current.Quantity + item.Quantity, current.Amount + item.Total, current.Documents + 1) : (item.Quantity, item.Total, 1);
+            }
+        }
+        var total = categories.Values.Sum(x => x.Amount);
+        return new(debits, credits, documents.Count, itemCount,
+            categories.OrderByDescending(x => x.Value.Amount).Select(x => new AnalysisCategory(x.Key,x.Value.Amount,x.Value.Documents,total == 0 ? 0 : (double)(x.Value.Amount / total * 100))).ToList(),
+            items.OrderByDescending(x => x.Value.Amount).Take(30).Select(x => new AnalysisItem(x.Key,x.Value.Quantity,x.Value.Amount,x.Value.Documents)).ToList());
     }
     public List<string> ListUserFolders()
     {

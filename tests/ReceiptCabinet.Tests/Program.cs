@@ -40,6 +40,8 @@ Assert(consecutive.Count==2,"Consecutive receipts with ending/new sender split")
 Assert(Archive.SafeName("CON")=="_CON" && !Archive.SafeName("../bad/thing").Contains('/'),"Windows-safe folder naming");
 Assert(Intelligence.CategoriesFor(["Travel"]).First()==Intelligence.DefineCategory && Intelligence.CategoriesFor(["Travel"]).Contains("Travel"),"Custom category appears after define option");
 Archive.Validate("Travel","","",["Travel"]);
+var items=Intelligence.ExtractLineItems("Market\n8 Tomatoes 1.25 10.00\nMilk 3.49\nSubtotal 13.49\nTotal 13.49");
+Assert(items.Count==2 && items[0].Quantity==8 && items[0].Total==10.00m && items[0].Category=="Groceries","Receipt line-item quantity and price extraction");
 bool invalid=false; try { Archive.Validate("Receipts","2026-02-30","2.00"); } catch (ArgumentException) {invalid=true;}
 Assert(invalid,"Invalid calendar date rejected");
 if (args.Length > 0)

@@ -64,6 +64,7 @@ public partial class MainWindow : Window
     void NavigateScan(object? s, RoutedEventArgs e) => Navigate("scan");
     void NavigateLibrary(object? s, RoutedEventArgs e) => Navigate("library");
     void NavigateSearch(object? s, RoutedEventArgs e) => Navigate("search");
+    void NavigateAnalysis(object? s, RoutedEventArgs e) => Navigate("analysis");
     void NavigateSettings(object? s, RoutedEventArgs e) => Navigate("settings");
     void NavigateHelp(object? s, RoutedEventArgs e) => Navigate("help");
     void Navigate(string target)
@@ -72,12 +73,14 @@ public partial class MainWindow : Window
         ScanView.IsVisible = target == "scan";
         LibraryView.IsVisible = target == "library";
         SearchView.IsVisible = target == "search";
+        AnalysisView.IsVisible = target == "analysis";
         SettingsView.IsVisible = target == "settings";
         HelpView.IsVisible = target == "help";
         NavHelp.Classes.Set("active",target=="help");
         NavScan.Classes.Set("active", target == "scan");
         NavLibrary.Classes.Set("active", target == "library");
         NavSearch.Classes.Set("active", target == "search");
+        NavAnalysis.Classes.Set("active", target == "analysis");
         NavSettings.Classes.Set("active", target == "settings");
         if (LibraryView.IsVisible)
         {
@@ -86,6 +89,7 @@ public partial class MainWindow : Window
             RefreshLibrary();
         }
         if (SearchView.IsVisible) RefreshSearch();
+        if (AnalysisView.IsVisible) RefreshAnalysis();
     }
     void UpdateCounts()
     {
@@ -109,6 +113,27 @@ public partial class MainWindow : Window
         if (SearchView.IsVisible) RefreshSearch();
     }
     void SearchFilterChanged(object? s, SelectionChangedEventArgs e) { if (ready && SearchView.IsVisible) RefreshSearch(); }
+    void AnalysisChanged(object? s, TextChangedEventArgs e) { if (ready && AnalysisView.IsVisible) RefreshAnalysis(); }
+    void RefreshAnalysisButton(object? s, RoutedEventArgs e) => RefreshAnalysis();
+    void DocumentScopeChanged(object? s, RoutedEventArgs e) { if (ready && LibraryView.IsVisible && selectedFolder.Length == 0) RefreshLibrary(); }
+    void RefreshAnalysis()
+    {
+        if (archive is null) return;
+        try
+        {
+            DateOnly? from = DateOnly.TryParseExact(AnalysisFromDate.Text?.Trim(), "yyyy-MM-dd", out var fromDate) ? fromDate : null;
+            DateOnly? to = DateOnly.TryParseExact(AnalysisToDate.Text?.Trim(), "yyyy-MM-dd", out var toDate) ? toDate : null;
+            var report = CurrentArchive.Analyze(from, to);
+            AnalysisDebits.Text = $"${report.Debits:0.00}";
+            AnalysisCredits.Text = $"${report.Credits:0.00}";
+            AnalysisItemCount.Text = report.ItemCount.ToString();
+            AnalysisCategoryList.ItemsSource = report.Categories;
+            AnalysisItemList.ItemsSource = report.Items;
+            AnalysisEmptyCategories.IsVisible = report.Categories.Count == 0;
+            AnalysisEmptyItems.IsVisible = report.Items.Count == 0;
+        }
+        catch (Exception ex) { Status(ex.Message); }
+    }
     void RefreshCategoryChoices()
     {
         changingCategory = true;
@@ -171,7 +196,9 @@ public partial class MainWindow : Window
         {
             var name = (SearchBox.Text ?? "").Trim();
             var docs = archive.List().Where(d =>
-                (selectedFolder.Length == 0 || string.Equals(Path.GetDirectoryName(d.RelativePath), selectedFolder, StringComparison.OrdinalIgnoreCase)) &&
+                (selectedFolder.Length > 0
+                    ? string.Equals(Path.GetDirectoryName(d.RelativePath), selectedFolder, StringComparison.OrdinalIgnoreCase)
+                    : (FiledToggle.IsChecked == true) == IsInUserFolder(d)) &&
                 (name.Length == 0 || d.DisplayName.Contains(name, StringComparison.OrdinalIgnoreCase) || Path.GetFileNameWithoutExtension(d.RelativePath).Contains(name, StringComparison.OrdinalIgnoreCase))).ToList();
             DocumentList.ItemsSource = docs;
             LibraryCount.Text = $"{docs.Count} DOCUMENT{(docs.Count == 1 ? "" : "S")}";
@@ -200,6 +227,7 @@ public partial class MainWindow : Window
         DocVendor.Text = value?.Vendor ?? ""; DocCategory.SelectedItem = value?.Category;
         DocDate.Text = value?.Date ?? ""; DocAmount.Text = value?.Amount ?? "";
         DocText.Text = value?.Text ?? "";
+        DocItems.ItemsSource = value is null ? null : CurrentArchive.LineItems(value.Id);
         var currentFolder = value is null ? "" : Path.GetFileName(Path.GetDirectoryName(value.RelativePath) ?? "Archive root");
         DocumentFolder.Text = value is null ? "" : $"Current folder: {currentFolder}";
         changingCategory = true;
@@ -216,11 +244,17 @@ public partial class MainWindow : Window
             var choices = new[] { new FolderChoice("", "All documents") }.Concat(folders.Where(f => !f.Equals("Folders", StringComparison.OrdinalIgnoreCase)).Select(f => new FolderChoice(f, Path.GetFileName(f)))).ToArray();
             FolderNavigation.ItemsSource = choices;
             EmptyFolders.IsVisible = folders.Count <= 1;
+            AllDocumentsScope.IsEnabled = selectedFolder.Length == 0;
             FolderNavigation.SelectedItem = choices.FirstOrDefault(c => c.Path.Equals(selectedFolder, StringComparison.OrdinalIgnoreCase));
             MoveFolderList.ItemsSource = folders.Select(f => new FolderChoice(f, Path.GetFileName(f))).ToArray();
         }
         catch (Exception ex) { Status(ex.Message); }
         finally { changingFolders = false; }
+    }
+    static bool IsInUserFolder(FiledDocument document)
+    {
+        var path = document.RelativePath.Replace('/', '\\');
+        return path.StartsWith("Folders\\", StringComparison.OrdinalIgnoreCase);
     }
     async void CreateFolder(object? s, RoutedEventArgs e)
     {
@@ -335,8 +369,8 @@ public partial class MainWindow : Window
     {
         if (busy) return;
         operation = new();
-        ScanView.IsEnabled = LibraryView.IsEnabled = SearchView.IsEnabled = SettingsView.IsEnabled = HelpView.IsEnabled = false;
-        NavScan.IsEnabled = NavLibrary.IsEnabled = NavSearch.IsEnabled = NavSettings.IsEnabled = NavHelp.IsEnabled = false;
+        ScanView.IsEnabled = LibraryView.IsEnabled = SearchView.IsEnabled = AnalysisView.IsEnabled = SettingsView.IsEnabled = HelpView.IsEnabled = false;
+        NavScan.IsEnabled = NavLibrary.IsEnabled = NavSearch.IsEnabled = NavAnalysis.IsEnabled = NavSettings.IsEnabled = NavHelp.IsEnabled = false;
         Progress.IsVisible = CancelButton.IsVisible = true;
         try { await action(operation.Token); }
         catch (OperationCanceledException) { Status("Cancelled. Any original scans already captured were kept."); }
@@ -344,8 +378,8 @@ public partial class MainWindow : Window
         finally
         {
             operation.Dispose(); operation = null;
-            ScanView.IsEnabled = LibraryView.IsEnabled = SearchView.IsEnabled = SettingsView.IsEnabled = HelpView.IsEnabled = true;
-            NavScan.IsEnabled = NavLibrary.IsEnabled = NavSearch.IsEnabled = NavSettings.IsEnabled = NavHelp.IsEnabled = true;
+            ScanView.IsEnabled = LibraryView.IsEnabled = SearchView.IsEnabled = AnalysisView.IsEnabled = SettingsView.IsEnabled = HelpView.IsEnabled = true;
+            NavScan.IsEnabled = NavLibrary.IsEnabled = NavSearch.IsEnabled = NavAnalysis.IsEnabled = NavSettings.IsEnabled = NavHelp.IsEnabled = true;
             Progress.IsVisible = CancelButton.IsVisible = false;
             UpdateCounts();
         }

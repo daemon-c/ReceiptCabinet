@@ -14,6 +14,7 @@
           <Button Name="NavScan" Classes="nav active" Content="Scan &amp; import" Click="NavigateScan"/>
           <Button Name="NavLibrary" Classes="nav" Content="Documents" Click="NavigateLibrary"/>
           <Button Name="NavSearch" Classes="nav" Content="Search" Click="NavigateSearch"/>
+          <Button Name="NavAnalysis" Classes="nav" Content="Analysis" Click="NavigateAnalysis"/>
           <Button Name="NavSettings" Classes="nav" Content="Settings" Click="NavigateSettings"/>
           <Button Name="NavHelp" Classes="nav" Content="Help &amp; updates" Click="NavigateHelp"/>
         </StackPanel>
@@ -121,7 +122,14 @@
           <Border Classes="card" Padding="12">
             <Grid RowDefinitions="Auto,*" RowSpacing="10">
               <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="field" Text="FOLDERS"/><Button Grid.Column="1" Name="CreateFolderIcon" Content="＋" FontSize="18" Padding="7,1" ToolTip.Tip="Create a folder" Click="CreateFolder"/></Grid>
-              <StackPanel Grid.Row="1" Spacing="8"><ListBox Name="FolderNavigation" SelectionChanged="FolderSelected"/><TextBlock Name="EmptyFolders" Text="No folders yet. Click + to create one." Classes="muted" TextWrapping="Wrap"/></StackPanel>
+              <StackPanel Grid.Row="1" Spacing="8">
+                <StackPanel Name="AllDocumentsScope" Orientation="Horizontal" Spacing="8" IsVisible="True">
+                  <RadioButton Name="UnfiledToggle" Content="Unfiled" GroupName="DocumentScope" IsChecked="True" Click="DocumentScopeChanged"/>
+                  <RadioButton Name="FiledToggle" Content="Filed" GroupName="DocumentScope" Click="DocumentScopeChanged"/>
+                </StackPanel>
+                <ListBox Name="FolderNavigation" SelectionChanged="FolderSelected"/>
+                <TextBlock Name="EmptyFolders" Text="No folders yet. Click + to create one." Classes="muted" TextWrapping="Wrap"/>
+              </StackPanel>
             </Grid>
           </Border>
           <Border Grid.Column="2" Classes="card" Padding="12">
@@ -154,6 +162,8 @@
                   <TextBlock Name="DocumentFolder" Classes="muted" TextWrapping="Wrap"/>
                   <Button Content="Open PDF" Click="OpenDocument"/>
                   <Button Content="Open original scans folder" Click="OpenOriginals"/>
+                  <TextBlock Classes="field" Text="ITEM BREAKDOWN"/>
+                  <ListBox Name="DocItems" Height="150"><ListBox.ItemTemplate><DataTemplate><StackPanel Spacing="2"><TextBlock Text="{Binding Display}"/><TextBlock Text="{Binding Category}" Classes="muted" FontSize="11"/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
                   <TextBlock Classes="field" Text="RECOGNIZED TEXT"/>
                   <TextBox Name="DocText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="210"/>
                 </StackPanel>
@@ -173,6 +183,15 @@
           </StackPanel></Border>
           <Border Classes="card" Padding="12"><Grid RowDefinitions="Auto,*" RowSpacing="10"><TextBlock Name="SearchResultCount" Classes="field" Text="0 RESULTS"/><ListBox Grid.Row="1" Name="SearchResultsList" SelectionChanged="SearchDocumentSelected" MinHeight="260"><ListBox.ItemTemplate><DataTemplate><StackPanel Spacing="4" Margin="3,5"><TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Summary}" FontSize="12" Classes="muted"/><TextBlock Text="{Binding RelativePath}" FontSize="11" Classes="muted" TextWrapping="Wrap"/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox></Grid></Border>
           <Border Name="SearchSelectionCard" Classes="card" IsVisible="False"><StackPanel Spacing="8"><TextBlock Name="SearchSelectionTitle" Classes="section"/><TextBlock Name="SearchSelectionSummary" Classes="muted"/><TextBlock Name="SearchSelectionFolder" Classes="muted"/><Button Content="Open this document in Documents" HorizontalAlignment="Left" Click="OpenSearchDocument"/></StackPanel></Border>
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer Name="AnalysisView" IsVisible="False">
+        <StackPanel Spacing="16">
+          <StackPanel Spacing="4"><TextBlock Classes="heading" Text="Analysis"/><TextBlock Classes="muted" Text="Understand spending, credits and item-level purchases from filed documents."/></StackPanel>
+    <Border Classes="card"><StackPanel Spacing="10"><TextBlock Classes="section" Text="Date range"/><Grid ColumnDefinitions="*,12,*,12,Auto"><TextBox Name="AnalysisFromDate" Watermark="From YYYY-MM-DD" TextChanged="AnalysisChanged"/><TextBox Grid.Column="2" Name="AnalysisToDate" Watermark="To YYYY-MM-DD" TextChanged="AnalysisChanged"/><Button Grid.Column="4" Content="Refresh" Click="RefreshAnalysisButton"/></Grid></StackPanel></Border>
+          <Grid ColumnDefinitions="*,12,*,12,*"><Border Classes="card"><StackPanel Spacing="4"><TextBlock Classes="field" Text="DEBITS"/><TextBlock Name="AnalysisDebits" Text="$0.00" FontSize="28" FontWeight="SemiBold"/></StackPanel></Border><Border Grid.Column="2" Classes="card"><StackPanel Spacing="4"><TextBlock Classes="field" Text="CREDITS / REFUNDS"/><TextBlock Name="AnalysisCredits" Text="$0.00" FontSize="28" Foreground="#287A62" FontWeight="SemiBold"/></StackPanel></Border><Border Grid.Column="4" Classes="card"><StackPanel Spacing="4"><TextBlock Classes="field" Text="ITEMS FOUND"/><TextBlock Name="AnalysisItemCount" Text="0" FontSize="28" FontWeight="SemiBold"/></StackPanel></Border></Grid>
+          <Border Classes="card"><StackPanel Spacing="10"><TextBlock Classes="section" Text="Spending by category"/><ItemsControl Name="AnalysisCategoryList"><ItemsControl.ItemTemplate><DataTemplate><Grid ColumnDefinitions="170,*,80" ColumnSpacing="10" Margin="0,4"><TextBlock Text="{Binding Name}" VerticalAlignment="Center"/><ProgressBar Grid.Column="1" Value="{Binding Percent}" Maximum="100" Height="12" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Text="{Binding AmountDisplay}" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl><TextBlock Name="AnalysisEmptyCategories" Text="No dated documents with amounts are available for this range." Classes="muted"/></StackPanel></Border>
+          <Border Classes="card"><StackPanel Spacing="10"><TextBlock Classes="section" Text="Most purchased items"/><ItemsControl Name="AnalysisItemList"><ItemsControl.ItemTemplate><DataTemplate><Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14" Margin="0,4"><TextBlock Text="{Binding Description}"/><TextBlock Grid.Column="1" Text="{Binding QuantityDisplay}" Classes="muted"/><TextBlock Grid.Column="2" Text="{Binding AmountDisplay}"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl><TextBlock Name="AnalysisEmptyItems" Text="No itemized lines were detected yet. New receipts will be analyzed as they are filed." Classes="muted"/></StackPanel></Border>
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer Name="SettingsView" IsVisible="False">

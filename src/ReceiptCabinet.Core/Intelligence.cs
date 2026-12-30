@@ -16,6 +16,8 @@ public static class Intelligence
     static readonly Regex PagePattern = new(@"\bpage\s*(\d{1,3})\s*(?:of|/)\s*(\d{1,3})\b", RegexOptions.IgnoreCase);
     static readonly Regex DatePattern = new(@"\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4})\b", RegexOptions.IgnoreCase);
     static readonly Regex AmountPattern = new(@"(?im)^\s*(?:grand\s+total|amount\s+due|total\s+due|balance\s+due|total)(?:\s*[:$£€]|\s+)+\s*(?:USD\s*)?\$?\s*([\d,]+\.\d{2})\s*$");
+    static readonly Regex QuantityLinePattern = new(@"^\s*(?<qty>\d{1,3})\s+(?<desc>[A-Za-z][\w &'./-]{1,60}?)\s+\$?(?<unit>\d+[.]\d{2})\s+\$?(?<total>\d+[.]\d{2})\s*$", RegexOptions.IgnoreCase);
+    static readonly Regex SimpleLinePattern = new(@"^\s*(?<desc>[A-Za-z][\w &'./-]{2,60}?)\s+(?:\$?(?<unit>\d+[.]\d{2})\s+)?\$?(?<total>\d+[.]\d{2})\s*$", RegexOptions.IgnoreCase);
     static readonly string[] KnownVendors = ["Walmart","Home Depot","Lowe's","Target","Costco","Sam's Club","Kroger","Walgreens","CVS","Amazon","Best Buy","Aldi","Dollar General","Dollar Tree","Publix","McDonald's","Shell","Exxon","USPS","Entergy","AT&T","Verizon"];
     static string Lower(string text) => text.ToLowerInvariant();
     public static bool HasEnd(string text) => Regex.IsMatch(text, @"(?im)^\s*(?:grand\s+total|total\s+due|amount\s+due|total)\b") || Regex.IsMatch(text, @"(?i)thank\s+you\s+for\s+(?:shopping|your purchase)");
@@ -52,6 +54,53 @@ public static class Intelligence
         if (Any("receipt","cashier","subtotal","change due","sales tax","thank you for shopping","payment method") || HasEnd(text)) return "Receipts";
         if (Any("dear ","sincerely","to whom it may concern")) return "Correspondence";
         return "Other";
+    }
+    public static string SpendingCategory(string vendor, string text, string documentCategory = "")
+    {
+        var t = Lower(vendor + " " + text);
+        bool Any(params string[] terms) => terms.Any(term => t.Contains(term));
+        if (Any("tithe", "tithing", "church", "offering", "donation", "charity", "giving")) return "Giving / Tithing";
+        if (Any("grocery", "tomato", "milk", "bread", "produce", "meat", "food", "walmart", "kroger", "aldi", "costco", "publix", "whole foods")) return "Groceries";
+        if (Any("restaurant", "cafe", "coffee", "pizza", "burger", "mcdonald", "dining")) return "Dining";
+        if (Any("gas", "fuel", "shell", "exxon", "uber", "lyft", "parking")) return "Transportation";
+        if (Any("pharmacy", "prescription", "medical", "doctor", "hospital", "walgreens", "cvs")) return "Medical";
+        if (Any("electric", "utility", "water service", "internet", "phone bill")) return "Utilities";
+        if (documentCategory is "Invoices" or "Receipts") return documentCategory == "Invoices" ? "Business" : "Other spending";
+        return string.IsNullOrWhiteSpace(documentCategory) ? "Other" : documentCategory;
+    }
+    public static bool IsCredit(string text) => Regex.IsMatch(text, @"(?i)\b(refund|credit|return|rebate)\b");
+    public static List<LineItem> ExtractLineItems(string text)
+    {
+        var items = new List<LineItem>();
+        foreach (var raw in text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = Regex.Replace(raw, @"\s+", " ").Trim();
+            if (line.Length < 5 || Regex.IsMatch(line, @"(?i)\b(subtotal|sales tax|tax|total|amount due|balance|change|cash|visa|mastercard|debit|thank you|receipt|invoice)\b")) continue;
+        Match match = QuantityLinePattern.Match(line);
+            decimal quantity = 1, unit, total;
+            string description;
+            double confidence;
+            if (match.Success)
+            {
+                quantity = decimal.Parse(match.Groups["qty"].Value, CultureInfo.InvariantCulture);
+                description = match.Groups["desc"].Value.Trim();
+                unit = decimal.Parse(match.Groups["unit"].Value, CultureInfo.InvariantCulture);
+                total = decimal.Parse(match.Groups["total"].Value, CultureInfo.InvariantCulture);
+                confidence = .92;
+            }
+            else
+            {
+                match = SimpleLinePattern.Match(line);
+                if (!match.Success) continue;
+                description = match.Groups["desc"].Value.Trim();
+                total = decimal.Parse(match.Groups["total"].Value, CultureInfo.InvariantCulture);
+                unit = match.Groups["unit"].Success ? decimal.Parse(match.Groups["unit"].Value, CultureInfo.InvariantCulture) : total;
+                confidence = match.Groups["unit"].Success ? .78 : .62;
+            }
+            if (description.Length < 2 || !description.Any(char.IsLetter) || total <= 0 || total > 100000) continue;
+            items.Add(new(0, "", description, quantity, unit, total, SpendingCategory("", description), confidence, IsCredit(description)));
+        }
+        return items;
     }
     public static void Populate(DocumentDraft draft, bool uncertainBoundary = false, string boundaryReason = "")
     {
